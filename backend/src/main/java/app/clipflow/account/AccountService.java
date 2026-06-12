@@ -32,6 +32,15 @@ public class AccountService {
         return buildResponse(account);
     }
 
+    public AuthResponse login(LoginRequest req) {
+        Account account = repo.findByEmail(req.email().toLowerCase().strip())
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "invalid_credentials", "Invalid email or password"));
+        if (!encoder.matches(req.password(), account.getPasswordHash())) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "invalid_credentials", "Invalid email or password");
+        }
+        return buildResponse(account);
+    }
+
     AuthResponse buildResponse(Account account) {
         String token = jwtService.generate(account.getId(), account.isPro());
         Instant expiresAt = Instant.now().plusMillis(jwtService.getExpirationMs());

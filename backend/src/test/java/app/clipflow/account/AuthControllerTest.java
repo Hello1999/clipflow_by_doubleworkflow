@@ -58,4 +58,36 @@ class AuthControllerTest {
                         .content(mapper.writeValueAsString(body)))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void login_withValidCredentials_returns200WithToken() throws Exception {
+        var reg = Map.of("email", "carol@test.com", "password", "secret123");
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(reg)))
+                .andExpect(status().isOk());
+
+        var login = Map.of("email", "carol@test.com", "password", "secret123");
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(login)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty());
+    }
+
+    @Test
+    void login_withWrongPassword_returns401() throws Exception {
+        var reg = Map.of("email", "dave@test.com", "password", "secret123");
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(reg)))
+                .andExpect(status().isOk());
+
+        var login = Map.of("email", "dave@test.com", "password", "wrongpass");
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(login)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("invalid_credentials"));
+    }
 }
