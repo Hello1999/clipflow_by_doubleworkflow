@@ -1,0 +1,3 @@
+#!/bin/sh
+# Local wrapper — uses system Maven installation from Homebrew
+exec /opt/homebrew/bin/mvn "$@"
