@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.Map;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -89,5 +90,11 @@ class AuthControllerTest {
                         .content(mapper.writeValueAsString(login)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("invalid_credentials"));
+    }
+
+    @Test
+    void protectedEndpoint_withoutToken_returns403() throws Exception {
+        mockMvc.perform(get("/api/v1/membership"))
+                .andExpect(status().isForbidden());
     }
 }
