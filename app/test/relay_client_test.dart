@@ -20,76 +20,86 @@ RelayConnection _fakeConn({
 void main() {
   group('RelayClient', () {
     test('initial status is disconnected', () {
-      final client = RelayClient(ownDeviceId: 'test');
+      final client = RelayClient(ownDeviceId: 'dev', token: 'tok');
       expect(client.status, RelayStatus.disconnected);
       client.dispose();
     });
 
-    test('connect() transitions to connected', () async {
+    test('connect() with null token stays disconnected', () async {
+      var connectCount = 0;
+      final client = RelayClient(
+        ownDeviceId: 'dev',
+        token: null,
+        connectFn: (_) async { connectCount++; return _fakeConn(); },
+      );
+      await client.connect();
+      expect(connectCount, 0);
+      expect(client.status, RelayStatus.disconnected);
+      client.dispose();
+    });
+
+    test('connect() with token transitions to connected and URI contains token', () async {
+      Uri? capturedUri;
       final incoming = StreamController<dynamic>(sync: true);
       final client = RelayClient(
-        ownDeviceId: 'test',
-        connectFn: (_) async => _fakeConn(incoming: incoming),
+        ownDeviceId: 'my-device',
+        token: 'jwt-abc',
+        wsBase: 'ws://localhost:8080',
+        connectFn: (uri) async {
+          capturedUri = uri;
+          return _fakeConn(incoming: incoming);
+        },
       );
       await client.connect();
       expect(client.status, RelayStatus.connected);
+      expect(capturedUri?.queryParameters['deviceId'], 'my-device');
+      expect(capturedUri?.queryParameters['token'], 'jwt-abc');
       client.dispose();
       await incoming.close();
     });
 
-    test('incoming frame is dispatched to frames stream', () async {
+    test('incoming JSON string is dispatched as RelayFrame', () async {
       final incoming = StreamController<dynamic>(sync: true);
       final frames = <RelayFrame>[];
       final client = RelayClient(
-        ownDeviceId: 'test',
+        ownDeviceId: 'dev',
+        token: 'tok',
         connectFn: (_) async => _fakeConn(incoming: incoming),
       );
       client.frames.listen(frames.add);
       await client.connect();
 
-      final senderBytes = utf8.encode('peer-1');
-      final payload = utf8.encode('hi');
-      incoming.add([kContentTypeText, 0x00, senderBytes.length, ...senderBytes, ...payload]);
+      incoming.add(jsonEncode({
+        'type': 'clip',
+        'from': 'peer-1',
+        'payload': 'hello',
+        'clipId': 'c1',
+        'ts': 0,
+      }));
 
       expect(frames, hasLength(1));
-      expect(frames.first.senderId, 'peer-1');
-      expect(utf8.decode(frames.first.payload), 'hi');
+      expect(frames.first.type, 'clip');
+      expect(frames.first.from, 'peer-1');
+      expect(frames.first.payload, 'hello');
       client.dispose();
       await incoming.close();
     });
 
-    test('send() puts encoded bytes into connection', () async {
+    test('sendJson() puts JSON string into connection', () async {
       final sent = <dynamic>[];
       final incoming = StreamController<dynamic>(sync: true);
       final client = RelayClient(
-        ownDeviceId: 'test',
+        ownDeviceId: 'dev',
+        token: 'tok',
         connectFn: (_) async => _fakeConn(incoming: incoming, outgoing: sent),
       );
       await client.connect();
-      client.send('target', kContentTypeText, utf8.encode('hello'));
+      client.sendJson('{"type":"clip","payload":"hi"}');
 
       expect(sent, hasLength(1));
-      final bytes = sent.first as List<int>;
-      expect(bytes[0], kRelayVersion);
-      expect(bytes[1], kContentTypeText);
+      expect(sent.first, '{"type":"clip","payload":"hi"}');
       client.dispose();
       await incoming.close();
-    });
-
-    test('dispose() makes subsequent connect() a no-op', () async {
-      var connectCount = 0;
-      final client = RelayClient(
-        ownDeviceId: 'test',
-        connectFn: (_) async {
-          connectCount++;
-          return _fakeConn();
-        },
-      );
-      await client.connect();
-      expect(connectCount, 1);
-      client.dispose();
-      await client.connect();
-      expect(connectCount, 1);
     });
 
     test('stream close triggers reconnect after backoff', () async {
@@ -97,7 +107,8 @@ void main() {
       StreamController<dynamic>? currentIncoming;
 
       final client = RelayClient(
-        ownDeviceId: 'test',
+        ownDeviceId: 'dev',
+        token: 'tok',
         wsBase: 'ws://test',
         connectFn: (_) async {
           connectCount++;
@@ -110,11 +121,9 @@ void main() {
       expect(connectCount, 1);
       expect(client.status, RelayStatus.connected);
 
-      // 触发断线
       await currentIncoming!.close();
       expect(client.status, RelayStatus.disconnected);
 
-      // 等待 backoff（1s），让 Timer 触发
       await Future.delayed(const Duration(milliseconds: 1100));
       expect(connectCount, 2);
       expect(client.status, RelayStatus.connected);

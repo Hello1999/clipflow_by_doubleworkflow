@@ -1,12 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'relay_frame.dart';
 
+export 'relay_frame.dart' show RelayFrame;
+
 enum RelayStatus { disconnected, connecting, connected }
 
-/// 对一条活跃 WebSocket 连接的薄包装，方便测试时注入假连接。
 class RelayConnection {
   final Stream<dynamic> stream;
   final void Function(dynamic) add;
@@ -31,10 +31,9 @@ Future<RelayConnection> _defaultConnect(Uri uri) async {
   );
 }
 
-/// WebSocket relay 客户端。
-/// 继承 ChangeNotifier 以便 LanState 监听 status 变化。
 class RelayClient extends ChangeNotifier {
   final String ownDeviceId;
+  final String? token;
   final String _wsBase;
   final ConnectFn _connectFn;
 
@@ -52,6 +51,7 @@ class RelayClient extends ChangeNotifier {
 
   RelayClient({
     required this.ownDeviceId,
+    required this.token,
     String? wsBase,
     ConnectFn? connectFn,
   })  : _wsBase = wsBase ?? 'ws://localhost:8080',
@@ -59,6 +59,7 @@ class RelayClient extends ChangeNotifier {
 
   Future<void> connect() async {
     if (_disposed) return;
+    if (token == null) return; // 匿名模式不连接
     if (_status == RelayStatus.connecting) return;
     await _sub?.cancel();
     _sub = null;
@@ -66,7 +67,8 @@ class RelayClient extends ChangeNotifier {
     _conn = null;
     _setStatus(RelayStatus.connecting);
     try {
-      final uri = Uri.parse('$_wsBase/ws/relay?deviceId=$ownDeviceId');
+      final uri = Uri.parse(
+          '$_wsBase/ws/relay?deviceId=$ownDeviceId&token=${Uri.encodeComponent(token!)}');
       _conn = await _connectFn(uri);
       _setStatus(RelayStatus.connected);
       _backoffSeconds = 1;
@@ -82,21 +84,14 @@ class RelayClient extends ChangeNotifier {
     }
   }
 
-  void send(String targetId, int contentType, List<int> payload) {
+  void sendJson(String json) {
     if (_status != RelayStatus.connected || _disposed) return;
-    _conn?.add(encodeFrame(targetId, contentType, payload));
+    _conn?.add(json);
   }
 
   void _onData(dynamic data) {
-    List<int> bytes;
-    if (data is List<int>) {
-      bytes = data;
-    } else if (data is String) {
-      bytes = utf8.encode(data);
-    } else {
-      return;
-    }
-    final frame = decodeFrame(bytes);
+    if (data is! String) return;
+    final frame = decodeFrame(data);
     if (frame != null && !_controller.isClosed) _controller.add(frame);
   }
 
@@ -107,7 +102,7 @@ class RelayClient extends ChangeNotifier {
   }
 
   void _scheduleReconnect() {
-    if (_disposed) return;
+    if (_disposed || token == null) return;
     _reconnectTimer?.cancel();
     _reconnectTimer = Timer(Duration(seconds: _backoffSeconds), connect);
     _backoffSeconds = (_backoffSeconds * 2).clamp(1, 30);
