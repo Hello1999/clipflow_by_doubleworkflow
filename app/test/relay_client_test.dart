@@ -91,5 +91,35 @@ void main() {
       await client.connect();
       expect(connectCount, 1);
     });
+
+    test('stream close triggers reconnect after backoff', () async {
+      var connectCount = 0;
+      StreamController<dynamic>? currentIncoming;
+
+      final client = RelayClient(
+        ownDeviceId: 'test',
+        wsBase: 'ws://test',
+        connectFn: (_) async {
+          connectCount++;
+          currentIncoming = StreamController<dynamic>(sync: true);
+          return _fakeConn(incoming: currentIncoming);
+        },
+      );
+
+      await client.connect();
+      expect(connectCount, 1);
+      expect(client.status, RelayStatus.connected);
+
+      // 触发断线
+      await currentIncoming!.close();
+      expect(client.status, RelayStatus.disconnected);
+
+      // 等待 backoff（1s），让 Timer 触发
+      await Future.delayed(const Duration(milliseconds: 1100));
+      expect(connectCount, 2);
+      expect(client.status, RelayStatus.connected);
+
+      client.dispose();
+    });
   });
 }

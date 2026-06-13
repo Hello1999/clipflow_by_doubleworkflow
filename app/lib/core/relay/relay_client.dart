@@ -45,6 +45,7 @@ class RelayClient extends ChangeNotifier {
   Stream<RelayFrame> get frames => _controller.stream;
 
   RelayConnection? _conn;
+  StreamSubscription? _sub;
   Timer? _reconnectTimer;
   int _backoffSeconds = 1;
   bool _disposed = false;
@@ -58,13 +59,18 @@ class RelayClient extends ChangeNotifier {
 
   Future<void> connect() async {
     if (_disposed) return;
+    if (_status == RelayStatus.connecting) return;
+    await _sub?.cancel();
+    _sub = null;
+    await _conn?.close();
+    _conn = null;
     _setStatus(RelayStatus.connecting);
     try {
       final uri = Uri.parse('$_wsBase/ws/relay?deviceId=$ownDeviceId');
       _conn = await _connectFn(uri);
       _setStatus(RelayStatus.connected);
       _backoffSeconds = 1;
-      _conn!.stream.listen(
+      _sub = _conn!.stream.listen(
         _onData,
         onDone: _onDone,
         onError: (_) => _onDone(),
@@ -116,6 +122,7 @@ class RelayClient extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _reconnectTimer?.cancel();
+    _sub?.cancel();
     _conn?.close();
     if (!_controller.isClosed) _controller.close();
     super.dispose();
