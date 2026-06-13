@@ -2,38 +2,52 @@ import 'package:flutter/widgets.dart';
 import '../lan/lan_peer.dart';
 import '../lan/lan_peer_registry.dart';
 import '../relay/relay_client.dart';
-import '../relay/relay_peer_registry.dart';
+import '../account/account_state.dart';
+import '../settings/settings_service.dart';
 import 'sync_orchestrator.dart';
+
+export '../relay/relay_client.dart' show RelayStatus;
 
 class LanState extends ChangeNotifier {
   final SyncOrchestrator orchestrator;
   final LanPeerRegistry registry;
-  final RelayClient relay;
-  final RelayPeerRegistry relayRegistry;
+  final AccountState accountState;
+  final SettingsService settingsService;
+  RelayClient? _relay;
 
   LanState({
     required this.orchestrator,
     required this.registry,
-    required this.relay,
-    required this.relayRegistry,
+    required this.accountState,
+    required this.settingsService,
+    RelayClient? relay,
   }) {
     registry.addListener(notifyListeners);
-    relay.addListener(notifyListeners);
-    relayRegistry.addListener(notifyListeners);
+    accountState.addListener(notifyListeners);
+    _relay = relay;
+    relay?.addListener(notifyListeners);
   }
 
   List<LanPeer> get peers => registry.peers;
-  RelayStatus get relayStatus => relay.status;
-  List<RelayPeer> get relayPeers => relayRegistry.onlinePeers;
+  RelayStatus get relayStatus => _relay?.status ?? RelayStatus.disconnected;
+  bool get isLoggedIn => accountState.loginState == LoginState.loggedIn;
 
   Future<void> start() => orchestrator.start();
   Future<void> stop() => orchestrator.stop();
 
+  Future<void> swapRelay(RelayClient? newRelay) async {
+    _relay?.removeListener(notifyListeners);
+    _relay = newRelay;
+    newRelay?.addListener(notifyListeners);
+    await orchestrator.swapRelay(newRelay);
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     registry.removeListener(notifyListeners);
-    relay.removeListener(notifyListeners);
-    relayRegistry.removeListener(notifyListeners);
+    accountState.removeListener(notifyListeners);
+    _relay?.removeListener(notifyListeners);
     super.dispose();
   }
 }
