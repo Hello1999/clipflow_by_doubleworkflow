@@ -33,5 +33,21 @@ void main() {
       await svc.clearToken();
       expect(await svc.getToken(), isNull);
     });
+
+    test('saveExpiresAt / getExpiresAt round-trip', () async {
+      final svc = SettingsService();
+      final dt = DateTime.parse('2026-07-01T00:00:00.000Z');
+      await svc.saveExpiresAt(dt);
+      final got = await svc.getExpiresAt();
+      expect(got, isNotNull);
+      expect(got!.toUtc().toIso8601String(), dt.toUtc().toIso8601String());
+    });
+
+    test('clearExpiresAt removes persisted value', () async {
+      final svc = SettingsService();
+      await svc.saveExpiresAt(DateTime.now());
+      await svc.clearExpiresAt();
+      expect(await svc.getExpiresAt(), isNull);
+    });
   });
 }

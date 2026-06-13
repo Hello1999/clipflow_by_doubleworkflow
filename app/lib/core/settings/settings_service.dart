@@ -31,4 +31,22 @@ class SettingsService extends ChangeNotifier {
     await prefs.setString(_keyServerUrl, url);
     notifyListeners();
   }
+
+  static const _keyExpiresAt = 'cf_expires_at';
+
+  Future<DateTime?> getExpiresAt() async {
+    final prefs = await SharedPreferences.getInstance();
+    final s = prefs.getString(_keyExpiresAt);
+    return s != null ? DateTime.parse(s) : null;
+  }
+
+  Future<void> saveExpiresAt(DateTime dt) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyExpiresAt, dt.toIso8601String());
+  }
+
+  Future<void> clearExpiresAt() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_keyExpiresAt);
+  }
 }
