@@ -32,6 +32,7 @@ class LanState extends ChangeNotifier {
   RelayStatus get relayStatus => _relay?.status ?? RelayStatus.disconnected;
   bool get isLoggedIn => accountState.loginState == LoginState.loggedIn;
   String get ownDeviceId => orchestrator.identity.id;
+  Stream<String> get notices => orchestrator.notices;
 
   Future<void> start() => orchestrator.start();
   Future<void> stop() => orchestrator.stop();

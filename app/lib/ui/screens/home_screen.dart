@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/theme/cf_theme.dart';
 import '../../core/models/ui_models.dart';
@@ -23,8 +24,36 @@ DeviceInfo _peerToDeviceInfo(LanPeer peer) => DeviceInfo(
   online: peer.isOnline,
 );
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  StreamSubscription<String>? _noticeSub;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _noticeSub?.cancel();
+    final lan = context.lanState;
+    if (lan != null) {
+      _noticeSub = lan.notices.listen((msg) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(msg)));
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _noticeSub?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
