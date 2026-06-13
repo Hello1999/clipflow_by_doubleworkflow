@@ -8,6 +8,9 @@ import 'core/lan/lan_peer_registry.dart';
 import 'core/clipboard/clipboard_service.dart';
 import 'core/sync/sync_orchestrator.dart';
 import 'core/relay/relay_client.dart';
+import 'core/account/account_service.dart';
+import 'core/account/account_state.dart';
+import 'core/settings/settings_service.dart';
 import 'core/sync/lan_state.dart';
 import 'ui/screens/home_screen.dart';
 
@@ -39,6 +42,9 @@ class ClipFlowApp extends StatefulWidget {
 class _ClipFlowAppState extends State<ClipFlowApp> {
   final _appState = AppState();
   LanState? _lanState;
+  AccountState? _accountState;
+  SettingsService? _settingsService;
+  DeviceIdentity? _identity;
 
   @override
   void initState() {
@@ -48,12 +54,23 @@ class _ClipFlowAppState extends State<ClipFlowApp> {
   }
 
   Future<void> _initLan() async {
-    final identity = await DeviceIdentity.load();
+    _identity = await DeviceIdentity.load();
+    _settingsService = SettingsService();
+    final accountService = AccountService(settings: _settingsService!);
+    _accountState = await AccountState.load(
+      service: accountService,
+      settings: _settingsService!,
+      deviceId: _identity!.id,
+      deviceName: _identity!.name,
+      platform: _identity!.platform,
+    );
+
     final registry = LanPeerRegistry();
     final clipboard = ClipboardService();
-    final relay = RelayClient(ownDeviceId: identity.id, token: null);
+    final relay = _buildRelay(await _settingsService!.getServerUrl());
+
     final orchestrator = SyncOrchestrator(
-      identity: identity,
+      identity: _identity!,
       registry: registry,
       clipboard: clipboard,
       relay: relay,
@@ -61,17 +78,37 @@ class _ClipFlowAppState extends State<ClipFlowApp> {
     final lan = LanState(
       orchestrator: orchestrator,
       registry: registry,
+      accountState: _accountState!,
+      settingsService: _settingsService!,
       relay: relay,
     );
+
+    _accountState!.addListener(_onAccountChanged);
+    _settingsService!.addListener(_onAccountChanged);
     lan.addListener(() => setState(() {}));
     setState(() => _lanState = lan);
     await lan.start();
   }
 
+  RelayClient? _buildRelay(String serverUrl) {
+    final token = _accountState?.token;
+    if (token == null) return null;
+    final wsBase = serverUrl.replaceFirst('http', 'ws');
+    return RelayClient(ownDeviceId: _identity!.id, token: token, wsBase: wsBase);
+  }
+
+  Future<void> _onAccountChanged() async {
+    if (_lanState == null || _identity == null || _settingsService == null) return;
+    final serverUrl = await _settingsService!.getServerUrl();
+    await _lanState!.swapRelay(_buildRelay(serverUrl));
+  }
+
   @override
   void dispose() {
-    _lanState?.stop();     // 先触发异步清理（fire-and-forget）
-    _lanState?.dispose();  // 再移除监听器
+    _accountState?.removeListener(_onAccountChanged);
+    _settingsService?.removeListener(_onAccountChanged);
+    _lanState?.stop();
+    _lanState?.dispose();
     _appState.dispose();
     super.dispose();
   }
