@@ -5,6 +5,8 @@ import '../../core/sync/lan_state.dart';
 import '../../core/relay/relay_client.dart';
 import '../../core/lan/lan_peer.dart';
 import '../widgets/cf_widgets.dart';
+import 'login_screen.dart';
+import 'settings_screen.dart';
 
 DeviceType _platformToDeviceType(String platform) => switch (platform) {
   'macos' => DeviceType.laptop,
@@ -89,6 +91,55 @@ class _DesktopHomeState extends State<_DesktopHome> {
               Text(label, style: cfUI(size: 10, color: t.text3)),
             ]);
           }),
+          const SizedBox(height: 10),
+          Builder(builder: (ctx) {
+            final lan = ctx.lanState;
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                GestureDetector(
+                  onTap: () => Navigator.of(ctx).push(MaterialPageRoute(
+                    builder: (_) => SettingsScreen(
+                      accountState: lan!.accountState,
+                      settingsService: lan.settingsService,
+                    ),
+                  )),
+                  child: Icon(Icons.settings_outlined,
+                      size: 18, color: t.text3),
+                ),
+                const SizedBox(width: 14),
+                GestureDetector(
+                  onTap: lan == null || lan.isLoggedIn
+                      ? null
+                      : () => Navigator.of(ctx).push(MaterialPageRoute(
+                            builder: (_) =>
+                                LoginScreen(accountState: lan.accountState),
+                          )),
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    Icon(Icons.person_outline,
+                        size: 18,
+                        color: lan != null && lan.isLoggedIn
+                            ? t.accent
+                            : t.text3),
+                    if (lan != null && !lan.isLoggedIn)
+                      Positioned(
+                        right: -3,
+                        top: -3,
+                        child: Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFE11D48),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
+              ],
+            );
+          }),
+          const SizedBox(height: 4),
           const SizedBox(height: 14),
           Container(
             width: 34, height: 34,
