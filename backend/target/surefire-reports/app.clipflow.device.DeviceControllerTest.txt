@@ -1,4 +1,0 @@
--------------------------------------------------------------------------------
-Test set: app.clipflow.device.DeviceControllerTest
--------------------------------------------------------------------------------
-Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.300 s -- in app.clipflow.device.DeviceControllerTest
