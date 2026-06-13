@@ -67,7 +67,7 @@ class SyncOrchestrator {
 
   void _onRelayFrame(RelayFrame frame) {
     if (frame.type == 'clip' && frame.payload != null) {
-      clipboard.setFromPeer(frame.payload!, frame.from);
+      clipboard.setFromPeer(frame.payload!, frame.clipId ?? frame.from);
     }
   }
 

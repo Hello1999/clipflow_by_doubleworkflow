@@ -98,12 +98,14 @@ class _DesktopHomeState extends State<_DesktopHome> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 GestureDetector(
-                  onTap: () => Navigator.of(ctx).push(MaterialPageRoute(
-                    builder: (_) => SettingsScreen(
-                      accountState: lan!.accountState,
-                      settingsService: lan.settingsService,
-                    ),
-                  )),
+                  onTap: lan == null
+                      ? null
+                      : () => Navigator.of(ctx).push(MaterialPageRoute(
+                            builder: (_) => SettingsScreen(
+                              accountState: lan.accountState,
+                              settingsService: lan.settingsService,
+                            ),
+                          )),
                   child: Icon(Icons.settings_outlined,
                       size: 18, color: t.text3),
                 ),
