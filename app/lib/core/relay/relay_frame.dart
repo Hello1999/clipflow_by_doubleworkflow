@@ -1,64 +1,52 @@
 import 'dart:convert';
-import 'dart:typed_data';
+import 'package:uuid/uuid.dart';
 
-const int kRelayVersion = 0x01;
-const int kContentTypeText = 0x00;
-const int kContentTypePing = 0x02;
-const int kContentTypePong = 0x03;
-
-bool _bytesEq(Uint8List a, Uint8List b) {
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
-}
+const _uuid = Uuid();
 
 class RelayFrame {
-  final int contentType;
-  final String senderId;
-  final Uint8List payload;
+  final String type;     // clip | presence
+  final String from;     // 服务端填充的 deviceId
+  final String? payload; // clip 时有值（明文内容）
+  final String? clipId;
+  final int ts;
 
   const RelayFrame({
-    required this.contentType,
-    required this.senderId,
-    required this.payload,
+    required this.type,
+    required this.from,
+    this.payload,
+    this.clipId,
+    this.ts = 0,
   });
-
-  @override
-  bool operator ==(Object other) =>
-      other is RelayFrame &&
-      contentType == other.contentType &&
-      senderId == other.senderId &&
-      _bytesEq(payload, other.payload);
-
-  @override
-  int get hashCode => Object.hash(contentType, senderId, Object.hashAll(payload));
 }
 
-/// 编码发送帧: [0x01 version][contentType][2B targetIdLen BE][targetId UTF-8][payload]
-Uint8List encodeFrame(String targetId, int contentType, List<int> payload) {
-  final targetIdBytes = utf8.encode(targetId);
-  final buf = BytesBuilder(copy: false);
-  buf.addByte(kRelayVersion);
-  buf.addByte(contentType);
-  buf.addByte((targetIdBytes.length >> 8) & 0xFF);
-  buf.addByte(targetIdBytes.length & 0xFF);
-  buf.add(targetIdBytes);
-  buf.add(payload);
-  return buf.toBytes();
+/// 编码剪贴板帧（发送给服务端）
+/// [to] 为空时广播给同账号所有设备
+String encodeClipFrame(String payload, {List<String> to = const []}) {
+  return jsonEncode({
+    'type': 'clip',
+    'to': to,
+    'payload': payload,
+    'clipId': _uuid.v4(),
+    'ts': DateTime.now().millisecondsSinceEpoch,
+  });
 }
 
-/// 解码接收帧: [contentType][2B senderIdLen BE][senderId UTF-8][payload]
-RelayFrame? decodeFrame(List<int> data) {
+/// 编码 presence 帧
+String encodePresenceFrame({List<String> to = const []}) {
+  return jsonEncode({'type': 'presence', 'to': to});
+}
+
+/// 解码服务端推送的帧
+RelayFrame? decodeFrame(String jsonStr) {
   try {
-    if (data.length < 3) return null;
-    final contentType = data[0];
-    final senderIdLen = (data[1] << 8) | data[2];
-    if (data.length < 3 + senderIdLen) return null;
-    final senderId = utf8.decode(data.sublist(3, 3 + senderIdLen));
-    final payload = Uint8List.fromList(data.sublist(3 + senderIdLen));
-    return RelayFrame(contentType: contentType, senderId: senderId, payload: payload);
+    final map = jsonDecode(jsonStr) as Map<String, dynamic>;
+    return RelayFrame(
+      type: (map['type'] as String?) ?? '',
+      from: (map['from'] as String?) ?? '',
+      payload: map['payload'] as String?,
+      clipId: map['clipId'] as String?,
+      ts: (map['ts'] as int?) ?? 0,
+    );
   } catch (_) {
     return null;
   }

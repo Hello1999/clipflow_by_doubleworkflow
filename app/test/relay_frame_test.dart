@@ -3,81 +3,64 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:clipflow/core/relay/relay_frame.dart';
 
 void main() {
-  group('encodeFrame', () {
-    test('produces correct bytes for text frame', () {
-      final bytes = encodeFrame('dev-1', kContentTypeText, utf8.encode('hello'));
-      final devBytes = utf8.encode('dev-1');
-      expect(bytes[0], 0x01);
-      expect(bytes[1], kContentTypeText);
-      expect(bytes[2], 0x00);
-      expect(bytes[3], devBytes.length);
-      expect(bytes.sublist(4, 4 + devBytes.length), devBytes);
-      expect(bytes.sublist(4 + devBytes.length), utf8.encode('hello'));
+  group('encodeClipFrame', () {
+    test('produces JSON with correct type and payload', () {
+      final json = encodeClipFrame('hello world');
+      final map = jsonDecode(json) as Map<String, dynamic>;
+      expect(map['type'], 'clip');
+      expect(map['payload'], 'hello world');
+      expect(map['to'], isEmpty);
+      expect(map['clipId'], isNotNull);
+      expect((map['ts'] as int), greaterThan(0));
     });
 
-    test('produces correct bytes for pong frame with empty payload', () {
-      final bytes = encodeFrame('d', kContentTypePong, []);
-      expect(bytes[0], 0x01);
-      expect(bytes[1], kContentTypePong);
-      expect(bytes.length, 5); // 1+1+2+1 = 5 ('d' is 1 byte)
+    test('includes to field when specified', () {
+      final json = encodeClipFrame('hi', to: ['dev-1', 'dev-2']);
+      final map = jsonDecode(json) as Map<String, dynamic>;
+      expect(map['to'], ['dev-1', 'dev-2']);
+    });
+  });
+
+  group('encodePresenceFrame', () {
+    test('produces JSON with type=presence and empty to', () {
+      final json = encodePresenceFrame();
+      final map = jsonDecode(json) as Map<String, dynamic>;
+      expect(map['type'], 'presence');
+      expect(map['to'], isEmpty);
     });
   });
 
   group('decodeFrame', () {
-    test('parses valid received frame', () {
-      final senderBytes = utf8.encode('sender-1');
-      final payload = utf8.encode('world');
-      final data = [
-        kContentTypeText,
-        0x00, senderBytes.length,
-        ...senderBytes,
-        ...payload,
-      ];
-      final frame = decodeFrame(data);
+    test('parses valid clip frame', () {
+      final json = jsonEncode({
+        'type': 'clip',
+        'from': 'device-abc',
+        'payload': 'copied text',
+        'clipId': 'clip-123',
+        'ts': 1718000000000,
+      });
+      final frame = decodeFrame(json);
       expect(frame, isNotNull);
-      expect(frame!.contentType, kContentTypeText);
-      expect(frame.senderId, 'sender-1');
-      expect(utf8.decode(frame.payload), 'world');
+      expect(frame!.type, 'clip');
+      expect(frame.from, 'device-abc');
+      expect(frame.payload, 'copied text');
+      expect(frame.clipId, 'clip-123');
     });
 
-    test('handles empty payload', () {
-      final senderBytes = utf8.encode('s');
-      final data = [kContentTypePong, 0x00, senderBytes.length, ...senderBytes];
-      final frame = decodeFrame(data);
+    test('returns null for invalid JSON', () {
+      expect(decodeFrame('not json at all'), isNull);
+    });
+
+    test('returns null for non-object JSON', () {
+      expect(decodeFrame('"just a string"'), isNull);
+    });
+
+    test('handles missing optional fields gracefully', () {
+      final json = jsonEncode({'type': 'presence', 'from': 'dev-1'});
+      final frame = decodeFrame(json);
       expect(frame, isNotNull);
-      expect(frame!.payload, isEmpty);
-    });
-
-    test('returns null for data shorter than 3 bytes', () {
-      expect(decodeFrame([0x00, 0x00]), isNull);
-    });
-
-    test('returns null for truncated senderId', () {
-      // claims senderIdLen=10 but only has 2 bytes after header
-      final data = [kContentTypeText, 0x00, 10, 0x41, 0x42];
-      expect(decodeFrame(data), isNull);
-    });
-  });
-
-  group('encodeFrame + decodeFrame roundtrip', () {
-    test('decoded senderId survives encode/decode for long id', () {
-      final longId = 'a' * 300; // 300 bytes, tests 2-byte length field
-      final encoded = encodeFrame(longId, kContentTypeText, [1, 2, 3]);
-      // encoded frame is a send frame (version prefix), not a receive frame —
-      // so we manually build a receive frame for decodeFrame:
-      final senderBytes = utf8.encode(longId);
-      final receiveFrame = [
-        kContentTypeText,
-        (senderBytes.length >> 8) & 0xFF,
-        senderBytes.length & 0xFF,
-        ...senderBytes,
-        1, 2, 3,
-      ];
-      final frame = decodeFrame(receiveFrame);
-      expect(frame!.senderId, longId);
-      expect(frame.payload, [1, 2, 3]);
-      // verify encoded send frame starts with version
-      expect(encoded[0], kRelayVersion);
+      expect(frame!.payload, isNull);
+      expect(frame.clipId, isNull);
     });
   });
 }
