@@ -13,6 +13,8 @@ import 'core/account/account_state.dart';
 import 'core/settings/settings_service.dart';
 import 'core/sync/lan_state.dart';
 import 'ui/screens/home_screen.dart';
+import 'package:http/http.dart' as http;
+import 'core/crypto/escrow_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -57,9 +59,14 @@ class _ClipFlowAppState extends State<ClipFlowApp> {
     _identity = await DeviceIdentity.load();
     _settingsService = SettingsService();
     final accountService = AccountService(settings: _settingsService!);
+    final escrowService = EscrowService(
+      settings: _settingsService!,
+      httpClient: http.Client(),
+    );
     _accountState = await AccountState.load(
       service: accountService,
       settings: _settingsService!,
+      escrow: escrowService,
       deviceId: _identity!.id,
       deviceName: _identity!.name,
       platform: _identity!.platform,
