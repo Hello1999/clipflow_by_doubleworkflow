@@ -1,121 +1,180 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:window_manager/window_manager.dart';
+import 'core/theme/cf_theme.dart';
+import 'ui/screens/home_screen.dart';
 
-void main() {
-  runApp(const MyApp());
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
+    await windowManager.ensureInitialized();
+    await windowManager.waitUntilReadyToShow(
+      const WindowOptions(size: Size(1280, 800), minimumSize: Size(900, 600), center: true, title: 'ClipFlow'),
+      () async { await windowManager.show(); await windowManager.focus(); },
+    );
+  }
+
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark,
+  ));
+
+  runApp(const ClipFlowApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class ClipFlowApp extends StatefulWidget {
+  const ClipFlowApp({super.key});
 
-  // This widget is the root of your application.
+  @override
+  State<ClipFlowApp> createState() => _ClipFlowAppState();
+}
+
+class _ClipFlowAppState extends State<ClipFlowApp> {
+  final _appState = AppState();
+
+  @override
+  void initState() { super.initState(); _appState.addListener(() => setState(() {})); }
+
+  @override
+  void dispose() { _appState.dispose(); super.dispose(); }
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+    final cf = _appState.theme;
+    return CfInheritedTheme(
+      data: cf,
+      child: MaterialApp(
+        title: 'ClipFlow',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorScheme: ColorScheme(
+            brightness: cf.isDark ? Brightness.dark : Brightness.light,
+            primary: cf.accent, onPrimary: cf.onAccent,
+            secondary: cf.accent, onSecondary: cf.onAccent,
+            surface: cf.surface, onSurface: cf.text,
+            error: const Color(0xFFE11D48), onError: Colors.white,
+          ),
+          scaffoldBackgroundColor: cf.bg,
+          snackBarTheme: SnackBarThemeData(
+            backgroundColor: cf.text,
+            contentTextStyle: cfUI(color: cf.bg),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(rPill)),
+            behavior: SnackBarBehavior.floating,
+          ),
+        ),
+        builder: (context, child) => _AppShell(appState: _appState, child: child!),
+        home: const Scaffold(body: HomeScreen()),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
+class _AppShell extends StatelessWidget {
+  final AppState appState;
+  final Widget child;
+  const _AppShell({required this.appState, required this.child});
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+    final t = context.cfTheme;
+    final isDesktop = MediaQuery.of(context).size.width >= 900;
+    if (!isDesktop) return child;
+    return Stack(children: [
+      Positioned.fill(child: Container(color: t.stage, child: child)),
+      Positioned(top: 18, left: 0, right: 0,
+          child: Center(child: _FloatingToolbar(appState: appState))),
+    ]);
+  }
+}
+
+class _FloatingToolbar extends StatelessWidget {
+  final AppState appState;
+  const _FloatingToolbar({required this.appState});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: t.surface, border: Border.all(color: t.border),
+        borderRadius: BorderRadius.circular(rPill),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.16), blurRadius: 28, offset: const Offset(0, 8))],
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
+      padding: const EdgeInsets.fromLTRB(18, 7, 8, 7),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          Container(width: 20, height: 20,
+              decoration: BoxDecoration(color: t.accent, borderRadius: BorderRadius.circular(5)),
+              child: const Icon(Icons.content_copy_rounded, size: 12, color: Colors.white)),
+          const SizedBox(width: 9),
+          Text('ClipFlow', style: cfUI(size: 14, weight: FontWeight.w600, color: t.text, letterSpacing: -0.01)),
+        ]),
+        _Sep(),
+        Text('主屏 · 概览', style: cfUI(size: 12.5, weight: FontWeight.w500, color: t.text3)),
+        _Sep(),
+        Container(
+          decoration: BoxDecoration(color: t.surface2, borderRadius: BorderRadius.circular(rPill)),
+          padding: const EdgeInsets.all(3),
+          child: Row(children: [
+            _ThemeBtn(label: '浅色', icon: Icons.wb_sunny_outlined, isActive: !appState.isDark, onTap: () => appState.setTheme(false)),
+            _ThemeBtn(label: '深色', icon: Icons.nightlight_outlined, isActive: appState.isDark, onTap: () => appState.setTheme(true)),
+          ]),
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+        _Sep(),
+        Row(children: kAccents.entries.map((e) {
+          final isOn = appState.accentName == e.key;
+          return GestureDetector(
+            onTap: () => appState.setAccent(e.key),
+            child: Container(
+              width: 17, height: 17, margin: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: BoxDecoration(color: e.value, shape: BoxShape.circle,
+                  boxShadow: isOn
+                      ? [BoxShadow(color: t.surface, spreadRadius: 2), BoxShadow(color: e.value, spreadRadius: 3.5)]
+                      : null),
+            ),
+          );
+        }).toList()),
+      ]),
+    );
+  }
+}
+
+class _Sep extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return Container(width: 1, height: 20, margin: const EdgeInsets.symmetric(horizontal: 14), color: t.border);
+  }
+}
+
+class _ThemeBtn extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool isActive;
+  final VoidCallback onTap;
+  const _ThemeBtn({required this.label, required this.icon, required this.isActive, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+        decoration: BoxDecoration(
+          color: isActive ? (t.isDark ? t.accent : t.surface) : Colors.transparent,
+          borderRadius: BorderRadius.circular(rPill),
+          boxShadow: isActive && !t.isDark
+              ? [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 2, offset: const Offset(0, 1))] : null,
+        ),
+        child: Row(children: [
+          Icon(icon, size: 15, color: isActive ? (t.isDark ? t.onAccent : t.text) : t.text3),
+          const SizedBox(width: 6),
+          Text(label, style: cfUI(size: 12.5, weight: FontWeight.w600,
+              color: isActive ? (t.isDark ? t.onAccent : t.text) : t.text3)),
+        ]),
       ),
     );
   }
