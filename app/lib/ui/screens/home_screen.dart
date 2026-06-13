@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/cf_theme.dart';
 import '../../core/models/ui_models.dart';
 import '../../core/sync/lan_state.dart';
+import '../../core/relay/relay_client.dart';
 import '../../core/lan/lan_peer.dart';
 import '../widgets/cf_widgets.dart';
 
@@ -68,11 +69,26 @@ class _DesktopHomeState extends State<_DesktopHome> {
             _RailButton(icon: _navItems[i].$1, label: _navItems[i].$2,
                 selected: i == _navIndex, onTap: () => setState(() => _navIndex = i)),
           const Spacer(),
-          Column(children: [
-            OnlineDot(online: true, size: 7), const SizedBox(height: 5),
-            Text('在线', style: cfUI(size: 11, weight: FontWeight.w600, color: t.text2)),
-            Text('LAN', style: cfUI(size: 10, color: t.text3)),
-          ]),
+          Builder(builder: (ctx) {
+            final lan = ctx.lanState;
+            final hasLan = (lan?.peers ?? []).any((p) => p.isOnline);
+            final hasCloud = lan?.relayStatus == RelayStatus.connected;
+            final isOnline = hasLan || hasCloud;
+            final label = hasLan && hasCloud
+                ? 'LAN+Cloud'
+                : hasLan
+                    ? 'LAN'
+                    : hasCloud
+                        ? 'Cloud'
+                        : '离线';
+            return Column(children: [
+              OnlineDot(online: isOnline, size: 7),
+              const SizedBox(height: 5),
+              Text(isOnline ? '在线' : '离线',
+                  style: cfUI(size: 11, weight: FontWeight.w600, color: t.text2)),
+              Text(label, style: cfUI(size: 10, color: t.text3)),
+            ]);
+          }),
           const SizedBox(height: 14),
           Container(
             width: 34, height: 34,

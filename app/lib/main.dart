@@ -7,6 +7,8 @@ import 'core/device/device_identity.dart';
 import 'core/lan/lan_peer_registry.dart';
 import 'core/clipboard/clipboard_service.dart';
 import 'core/sync/sync_orchestrator.dart';
+import 'core/relay/relay_client.dart';
+import 'core/relay/relay_peer_registry.dart';
 import 'core/sync/lan_state.dart';
 import 'ui/screens/home_screen.dart';
 
@@ -49,13 +51,22 @@ class _ClipFlowAppState extends State<ClipFlowApp> {
   Future<void> _initLan() async {
     final identity = await DeviceIdentity.load();
     final registry = LanPeerRegistry();
+    final relayRegistry = RelayPeerRegistry();
     final clipboard = ClipboardService();
+    final relay = RelayClient(ownDeviceId: identity.id);
     final orchestrator = SyncOrchestrator(
       identity: identity,
       registry: registry,
       clipboard: clipboard,
+      relay: relay,
+      relayRegistry: relayRegistry,
     );
-    final lan = LanState(orchestrator: orchestrator, registry: registry);
+    final lan = LanState(
+      orchestrator: orchestrator,
+      registry: registry,
+      relay: relay,
+      relayRegistry: relayRegistry,
+    );
     lan.addListener(() => setState(() {}));
     setState(() => _lanState = lan);
     await lan.start();
@@ -63,8 +74,8 @@ class _ClipFlowAppState extends State<ClipFlowApp> {
 
   @override
   void dispose() {
-    _lanState?.stop();
     _lanState?.dispose();
+    _lanState?.stop();
     _appState.dispose();
     super.dispose();
   }
