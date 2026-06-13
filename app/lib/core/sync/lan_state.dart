@@ -31,6 +31,7 @@ class LanState extends ChangeNotifier {
   List<LanPeer> get peers => registry.peers;
   RelayStatus get relayStatus => _relay?.status ?? RelayStatus.disconnected;
   bool get isLoggedIn => accountState.loginState == LoginState.loggedIn;
+  String get ownDeviceId => orchestrator.identity.id;
 
   Future<void> start() => orchestrator.start();
   Future<void> stop() => orchestrator.stop();

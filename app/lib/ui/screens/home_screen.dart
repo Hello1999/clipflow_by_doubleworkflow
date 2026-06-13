@@ -104,6 +104,7 @@ class _DesktopHomeState extends State<_DesktopHome> {
                             builder: (_) => SettingsScreen(
                               accountState: lan.accountState,
                               settingsService: lan.settingsService,
+                              currentDeviceId: lan.ownDeviceId,
                             ),
                           )),
                   child: Icon(Icons.settings_outlined,
