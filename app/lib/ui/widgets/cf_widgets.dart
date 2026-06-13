@@ -219,8 +219,8 @@ class _FlowRailCardState extends State<FlowRailCard> with SingleTickerProviderSt
       decoration: cardDecoration(t),
       padding: EdgeInsets.symmetric(horizontal: widget.compact ? 16 : 22, vertical: widget.compact ? 14 : 17),
       child: Row(children: [
-        _FlowNode(icon: Icons.laptop_mac_outlined, name: 'MacBook', subtitle: '此设备 · macOS', isSelf: true),
-        const SizedBox(width: 20),
+        Flexible(fit: FlexFit.loose, child: _FlowNode(icon: Icons.laptop_mac_outlined, name: 'MacBook', subtitle: widget.compact ? '此设备' : '此设备 · macOS', isSelf: true)),
+        const SizedBox(width: 12),
         Expanded(
           child: AnimatedBuilder(
             animation: _ctrl,
@@ -233,12 +233,12 @@ class _FlowRailCardState extends State<FlowRailCard> with SingleTickerProviderSt
             ),
           ),
         ),
-        const SizedBox(width: 20),
-        Wrap(spacing: 8, children: [
+        const SizedBox(width: 12),
+        Flexible(child: Wrap(spacing: 8, children: [
           _PeerChip(icon: Icons.phone_iphone_outlined,  label: widget.compact ? null : 'iPhone',    online: true),
           _PeerChip(icon: Icons.desktop_mac_outlined,   label: widget.compact ? null : 'Office-PC', online: true),
           _PeerChip(icon: Icons.tablet_mac_outlined,    label: widget.compact ? null : 'iPad',      online: false),
-        ]),
+        ])),
       ]),
     );
   }
@@ -291,10 +291,10 @@ class _FlowNode extends StatelessWidget {
         child: Icon(icon, size: 20, color: isSelf ? t.accentText : t.text2),
       ),
       const SizedBox(width: 10),
-      Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Text(name, style: cfUI(size: 14, weight: FontWeight.w600, color: t.text)),
-        Text(subtitle, style: cfUI(size: 11.5, weight: FontWeight.w500, color: isSelf ? t.accentText : t.text3)),
-      ]),
+      Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: cfUI(size: 14, weight: FontWeight.w600, color: t.text)),
+        Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: cfUI(size: 11.5, weight: FontWeight.w500, color: isSelf ? t.accentText : t.text3)),
+      ])),
     ]);
   }
 }
@@ -361,7 +361,7 @@ class _StatTile extends StatelessWidget {
         ]),
         const SizedBox(height: 7),
         Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Text(value, style: cfMono(size: compact ? 23 : 30, weight: FontWeight.w500, color: t.text)),
+          Flexible(child: Text(value, style: cfMono(size: compact ? 23 : 30, weight: FontWeight.w500, color: t.text))),
           const SizedBox(width: 6),
           Text(unit, style: cfUI(size: 14, weight: FontWeight.w500, color: t.text3)),
         ]),
@@ -453,7 +453,7 @@ class _ClipRowState extends State<_ClipRow> with SingleTickerProviderStateMixin 
                   Row(children: [
                     Icon(deviceIcon(widget.clip.sourceDevice), size: 13, color: t.text3),
                     const SizedBox(width: 5),
-                    Text(widget.clip.source, style: cfUI(size: 11.5, weight: FontWeight.w500, color: t.text3)),
+                    Flexible(child: Text(widget.clip.source, maxLines: 1, overflow: TextOverflow.ellipsis, style: cfUI(size: 11.5, weight: FontWeight.w500, color: t.text3))),
                     const SizedBox(width: 8),
                     Text('· ${widget.clip.time}', style: cfUI(size: 11.5, color: t.text3)),
                   ]),

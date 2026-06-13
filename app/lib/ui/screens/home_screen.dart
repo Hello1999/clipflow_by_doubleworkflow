@@ -1,11 +1,382 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/cf_theme.dart';
+import '../../core/models/ui_models.dart';
+import '../widgets/cf_widgets.dart';
 
-/// Placeholder — will be implemented in Task 6.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox.shrink();
+    return MediaQuery.of(context).size.width >= 900
+        ? const _DesktopHome()
+        : const _PhoneHome();
+  }
+}
+
+// ─── Desktop ──────────────────────────────────────────────────
+
+class _DesktopHome extends StatefulWidget {
+  const _DesktopHome();
+
+  @override
+  State<_DesktopHome> createState() => _DesktopHomeState();
+}
+
+class _DesktopHomeState extends State<_DesktopHome> {
+  int _navIndex = 0;
+  static const _navItems = [
+    (Icons.grid_view_rounded, '概览'),
+    (Icons.list_alt_rounded, 'Feed'),
+    (Icons.devices_rounded, '设备'),
+    (Icons.swap_vert_rounded, '传输'),
+    (Icons.settings_outlined, '设置'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return Row(children: [
+      Container(
+        width: 84, color: t.surface,
+        child: Column(children: [
+          const SizedBox(height: 22),
+          Container(
+            width: 32, height: 32,
+            decoration: BoxDecoration(color: t.accent, borderRadius: BorderRadius.circular(9)),
+            child: const Icon(Icons.content_copy_rounded, size: 18, color: Colors.white),
+          ),
+          const SizedBox(height: 18),
+          for (int i = 0; i < _navItems.length; i++)
+            _RailButton(icon: _navItems[i].$1, label: _navItems[i].$2,
+                selected: i == _navIndex, onTap: () => setState(() => _navIndex = i)),
+          const Spacer(),
+          Column(children: [
+            OnlineDot(online: true, size: 7), const SizedBox(height: 5),
+            Text('在线', style: cfUI(size: 11, weight: FontWeight.w600, color: t.text2)),
+            Text('LAN', style: cfUI(size: 10, color: t.text3)),
+          ]),
+          const SizedBox(height: 14),
+          Container(
+            width: 34, height: 34,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+                  colors: t.isDark
+                      ? [const Color(0xFF3A2A1A), const Color(0xFF5A3A1E)]
+                      : [const Color(0xFFFFE8D2), const Color(0xFFFFD3AE)]),
+              border: Border.all(color: t.border),
+            ),
+            child: Center(child: Text('Y', style: cfUI(size: 13, weight: FontWeight.w700, color: const Color(0xFF7A3B12)))),
+          ),
+          const SizedBox(height: 18),
+        ]),
+      ),
+      Container(width: 1, color: t.border),
+      Expanded(child: Container(color: t.bg, child: const _DesktopContent())),
+    ]);
+  }
+}
+
+class _RailButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const _RailButton({required this.icon, required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 60, margin: const EdgeInsets.symmetric(vertical: 1.5),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(color: selected ? t.hover : Colors.transparent, borderRadius: BorderRadius.circular(14)),
+        child: Stack(alignment: Alignment.center, children: [
+          if (selected)
+            Positioned(left: -18, child: Container(
+              width: 3, height: 22,
+              decoration: BoxDecoration(color: t.accent,
+                  borderRadius: const BorderRadius.horizontal(right: Radius.circular(3))),
+            )),
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 21, color: selected ? t.accentText : t.text3),
+            const SizedBox(height: 5),
+            Text(label, style: cfUI(size: 10.5, weight: FontWeight.w600,
+                color: selected ? t.accentText : t.text3, letterSpacing: 0.01)),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+class _DesktopContent extends StatelessWidget {
+  const _DesktopContent();
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(44, 34, 44, 46),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1000),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _DesktopHero(),
+            const SizedBox(height: 22),
+            const FlowRailCard(),
+            const SizedBox(height: 22),
+            const StatsGrid(),
+            const SizedBox(height: 13),
+            _BentoGrid(),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopHero extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    final now = DateTime.now();
+    final days = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    final timeStr = '${days[now.weekday % 7]} · ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Text(timeStr, style: cfMono(size: 12, weight: FontWeight.w500, color: t.text3, letterSpacing: 0.04)),
+          const SizedBox(width: 9),
+          Container(width: 3, height: 3, decoration: BoxDecoration(color: t.border2, shape: BoxShape.circle)),
+          const SizedBox(width: 9),
+          OnlineDot(online: true, size: 6), const SizedBox(width: 6),
+          Text('实时同步中', style: cfUI(size: 12, weight: FontWeight.w500, color: t.accentText)),
+        ]),
+        const SizedBox(height: 14),
+        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Text('All in sync', style: cfUI(size: 46, weight: FontWeight.w700, color: t.text, letterSpacing: -0.035, height: 1.02)),
+          const SizedBox(width: 16),
+          Container(width: 13, height: 13, margin: const EdgeInsets.only(bottom: 6),
+              decoration: BoxDecoration(color: t.green, shape: BoxShape.circle)),
+        ]),
+        const SizedBox(height: 13),
+        RichText(text: TextSpan(style: cfUI(size: 15.5, height: 1.55, color: t.text2), children: [
+          TextSpan(text: '4 台设备已配对，3 台在线。', style: cfUI(size: 15.5, weight: FontWeight.w600, color: t.text, height: 1.55)),
+          const TextSpan(text: '剪贴板正在跨设备实时流动，全程端到端加密。'),
+        ])),
+      ])),
+      const SizedBox(width: 24),
+      Wrap(spacing: 9, children: [
+        AccentButton(icon: Icons.add_rounded, label: '捕获剪贴板', onTap: () {}),
+        GhostButton(icon: Icons.swap_vert_rounded, label: '发送文件', onTap: () {}),
+        GhostButton(icon: Icons.devices_rounded, label: '配对设备', onTap: () {}),
+      ]),
+    ]);
+  }
+}
+
+class _BentoGrid extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Expanded(flex: 142, child: RecentPanel()),
+      const SizedBox(width: 13),
+      Expanded(flex: 100, child: Column(children: [
+        const DevicesPanel(), const SizedBox(height: 13), const TransferPanel(),
+      ])),
+    ]);
+  }
+}
+
+// ─── Phone ────────────────────────────────────────────────────
+
+class _PhoneHome extends StatefulWidget {
+  const _PhoneHome();
+
+  @override
+  State<_PhoneHome> createState() => _PhoneHomeState();
+}
+
+class _PhoneHomeState extends State<_PhoneHome> {
+  int _tabIndex = 0;
+  static const _tabs = [
+    (Icons.grid_view_rounded, '概览'),
+    (Icons.list_alt_rounded, 'Feed'),
+    (Icons.devices_rounded, '设备'),
+    (Icons.swap_vert_rounded, '传输'),
+    (Icons.settings_outlined, '设置'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(children: [
+      Positioned.fill(child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(18, 6, 18, 100),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _PhoneHero(), const SizedBox(height: 18),
+          _PhoneActions(), const SizedBox(height: 18),
+          const FlowRailCard(compact: true), const SizedBox(height: 14),
+          const StatsGrid(compact: true), const SizedBox(height: 22),
+          _PhoneSection(title: '最近', titleEn: 'Recent', linkLabel: 'Feed', onLink: () {}, child: const RecentPanel()),
+          const SizedBox(height: 22),
+          _PhoneSection(title: '设备', titleEn: 'Devices', linkLabel: '管理', onLink: () {}, child: const DevicesPanel()),
+          const SizedBox(height: 22),
+          _PhoneSection(title: '传输', titleEn: 'Transfers', child: const TransferPanel()),
+          const SizedBox(height: 22),
+        ]),
+      )),
+      Positioned(left: 0, right: 0, bottom: 0,
+          child: _PhoneTabBar(tabs: _tabs, selectedIndex: _tabIndex, onTap: (i) => setState(() => _tabIndex = i))),
+    ]);
+  }
+}
+
+class _PhoneHero extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Text('周四 · 9:41', style: cfMono(size: 12, weight: FontWeight.w500, color: t.text3, letterSpacing: 0.04)),
+          const SizedBox(width: 9),
+          Container(width: 3, height: 3, decoration: BoxDecoration(color: t.border2, shape: BoxShape.circle)),
+          const SizedBox(width: 9),
+          OnlineDot(online: true, size: 6), const SizedBox(width: 6),
+          Text('同步中', style: cfUI(size: 12, weight: FontWeight.w500, color: t.accentText)),
+        ]),
+        const SizedBox(height: 11),
+        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Flexible(child: Text('All in sync', style: cfUI(size: 34, weight: FontWeight.w700, color: t.text, letterSpacing: -0.035, height: 1.02))),
+          const SizedBox(width: 11),
+          Container(width: 11, height: 11, margin: const EdgeInsets.only(bottom: 5),
+              decoration: BoxDecoration(color: t.green, shape: BoxShape.circle)),
+        ]),
+        const SizedBox(height: 11),
+        RichText(text: TextSpan(style: cfUI(size: 14, height: 1.55, color: t.text2), children: [
+          TextSpan(text: '4 台设备已配对，3 台在线。', style: cfUI(size: 14, weight: FontWeight.w600, color: t.text, height: 1.55)),
+          const TextSpan(text: '内容跨设备实时流动。'),
+        ])),
+      ]),
+    );
+  }
+}
+
+class _PhoneActions extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Row(children: [
+      Expanded(child: SizedBox(height: 44, child: _AccentFull(icon: Icons.add_rounded, label: '捕获'))),
+      const SizedBox(width: 9),
+      Expanded(child: SizedBox(height: 44, child: _GhostFull(icon: Icons.swap_vert_rounded, label: '发送文件'))),
+      const SizedBox(width: 9),
+      SquareIconButton(icon: Icons.devices_rounded, onTap: () {}),
+    ]);
+  }
+}
+
+class _AccentFull extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  const _AccentFull({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return GestureDetector(
+      child: Container(
+        decoration: BoxDecoration(color: t.accent, borderRadius: BorderRadius.circular(rBtn),
+            boxShadow: [BoxShadow(color: t.accentPress.withOpacity(0.3), blurRadius: 2, offset: const Offset(0, 1))]),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, size: 18, color: t.onAccent), const SizedBox(width: 8),
+          Text(label, style: cfUI(size: 14, weight: FontWeight.w600, color: t.onAccent)),
+        ]),
+      ),
+    );
+  }
+}
+
+class _GhostFull extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  const _GhostFull({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return GestureDetector(
+      child: Container(
+        decoration: BoxDecoration(color: t.surface, border: Border.all(color: t.border2), borderRadius: BorderRadius.circular(rBtn)),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, size: 18, color: t.text2), const SizedBox(width: 8),
+          Text(label, style: cfUI(size: 14, weight: FontWeight.w600, color: t.text)),
+        ]),
+      ),
+    );
+  }
+}
+
+class _PhoneSection extends StatelessWidget {
+  final String title, titleEn;
+  final String? linkLabel;
+  final VoidCallback? onLink;
+  final Widget child;
+  const _PhoneSection({required this.title, required this.titleEn, this.linkLabel, this.onLink, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 11),
+        child: Row(children: [
+          Text(title, style: cfUI(size: 15, weight: FontWeight.w700, color: t.text)),
+          const SizedBox(width: 9),
+          Text(titleEn.toUpperCase(), style: cfMono(size: 10.5, weight: FontWeight.w500, color: t.text3)),
+          const Spacer(),
+          if (linkLabel != null)
+            GestureDetector(onTap: onLink, child: Row(children: [
+              Text(linkLabel!, style: cfUI(size: 12.5, weight: FontWeight.w600, color: t.text3)),
+              Icon(Icons.chevron_right_rounded, size: 15, color: t.text3),
+            ])),
+        ]),
+      ),
+      child,
+    ]);
+  }
+}
+
+class _PhoneTabBar extends StatelessWidget {
+  final List<(IconData, String)> tabs;
+  final int selectedIndex;
+  final ValueChanged<int> onTap;
+  const _PhoneTabBar({required this.tabs, required this.selectedIndex, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return Container(
+      height: 84,
+      decoration: BoxDecoration(color: t.surface.withOpacity(0.86), border: Border(top: BorderSide(color: t.border))),
+      child: Row(children: [
+        for (int i = 0; i < tabs.length; i++)
+          Expanded(child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onTap(i),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(tabs[i].$1, size: 23, color: i == selectedIndex ? t.accent : t.text3),
+                const SizedBox(height: 4),
+                Text(tabs[i].$2, style: cfUI(size: 10.5, weight: FontWeight.w600, color: i == selectedIndex ? t.accent : t.text3)),
+              ]),
+            ),
+          )),
+      ]),
+    );
   }
 }
