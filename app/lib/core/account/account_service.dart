@@ -8,6 +8,27 @@ class AuthResponse {
   AuthResponse({required this.token, required this.expiresAt});
 }
 
+class DeviceInfo {
+  final String id;
+  final String name;
+  final String platform;
+  final DateTime registeredAt;
+
+  DeviceInfo({
+    required this.id,
+    required this.name,
+    required this.platform,
+    required this.registeredAt,
+  });
+
+  factory DeviceInfo.fromJson(Map<String, dynamic> map) => DeviceInfo(
+        id: map['id'] as String,
+        name: map['name'] as String,
+        platform: map['platform'] as String,
+        registeredAt: DateTime.parse(map['registeredAt'] as String),
+      );
+}
+
 class AccountService {
   final SettingsService _settings;
   final http.Client _http;
@@ -58,6 +79,30 @@ class AccountService {
       body: jsonEncode({'name': name, 'platform': platform, 'publicKey': null}),
     );
     _checkStatus(resp);
+  }
+
+  Future<List<DeviceInfo>> listDevices(String token) async {
+    final base = await _settings.getServerUrl();
+    final resp = await _http.get(
+      Uri.parse('$base/api/v1/devices'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    _checkStatus(resp);
+    final list = jsonDecode(resp.body) as List<dynamic>;
+    return list
+        .map((e) => DeviceInfo.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> deleteDevice(String token, String deviceId) async {
+    final base = await _settings.getServerUrl();
+    final resp = await _http.delete(
+      Uri.parse('$base/api/v1/devices/$deviceId'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (resp.statusCode != 204 && resp.statusCode >= 400) {
+      _checkStatus(resp);
+    }
   }
 
   void _checkStatus(http.Response resp) {

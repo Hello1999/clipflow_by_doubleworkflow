@@ -69,5 +69,34 @@ void main() {
       );
       expect(() => svc.login('x@x.com', 'wrong'), throwsException);
     });
+
+    test('listDevices returns list of DeviceInfo on 200', () async {
+      final mockClient = MockClient((_) async => http.Response(
+            '[{"id":"d-1","name":"My Mac","platform":"macos","registeredAt":"2026-01-01T00:00:00Z"}]',
+            200,
+            headers: {'content-type': 'application/json'},
+          ));
+      final svc =
+          AccountService(settings: SettingsService(), httpClient: mockClient);
+      final devices = await svc.listDevices('tok');
+      expect(devices.length, 1);
+      expect(devices.first.id, 'd-1');
+      expect(devices.first.name, 'My Mac');
+      expect(devices.first.platform, 'macos');
+    });
+
+    test('deleteDevice sends DELETE with Authorization header', () async {
+      late http.Request captured;
+      final mockClient = MockClient((req) async {
+        captured = req;
+        return http.Response('', 204);
+      });
+      final svc =
+          AccountService(settings: SettingsService(), httpClient: mockClient);
+      await svc.deleteDevice('tok', 'd-1');
+      expect(captured.method, 'DELETE');
+      expect(captured.url.path, '/api/v1/devices/d-1');
+      expect(captured.headers['Authorization'], 'Bearer tok');
+    });
   });
 }
