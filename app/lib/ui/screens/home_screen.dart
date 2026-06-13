@@ -1,7 +1,24 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/cf_theme.dart';
 import '../../core/models/ui_models.dart';
+import '../../core/sync/lan_state.dart';
+import '../../core/lan/lan_peer.dart';
 import '../widgets/cf_widgets.dart';
+
+DeviceType _platformToDeviceType(String platform) => switch (platform) {
+  'macos' => DeviceType.laptop,
+  'ios' => DeviceType.phone,
+  'android' => DeviceType.phone,
+  'windows' || 'linux' => DeviceType.desktop,
+  _ => DeviceType.laptop,
+};
+
+DeviceInfo _peerToDeviceInfo(LanPeer peer) => DeviceInfo(
+  name: peer.name,
+  type: _platformToDeviceType(peer.platform),
+  subtitle: '${peer.platform} · LAN 直连',
+  online: peer.isOnline,
+);
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -185,7 +202,12 @@ class _BentoGrid extends StatelessWidget {
       const Expanded(flex: 142, child: RecentPanel()),
       const SizedBox(width: 13),
       Expanded(flex: 100, child: Column(children: [
-        const DevicesPanel(), const SizedBox(height: 13), const TransferPanel(),
+        Builder(builder: (context) {
+          final liveDevices = context.lanState?.peers.map(_peerToDeviceInfo).toList();
+          return DevicesPanel(liveDevices: liveDevices);
+        }),
+        const SizedBox(height: 13),
+        const TransferPanel(),
       ])),
     ]);
   }
@@ -222,7 +244,10 @@ class _PhoneHomeState extends State<_PhoneHome> {
           const StatsGrid(compact: true), const SizedBox(height: 22),
           _PhoneSection(title: '最近', titleEn: 'Recent', linkLabel: 'Feed', onLink: () {}, child: const RecentPanel()),
           const SizedBox(height: 22),
-          _PhoneSection(title: '设备', titleEn: 'Devices', linkLabel: '管理', onLink: () {}, child: const DevicesPanel()),
+          _PhoneSection(title: '设备', titleEn: 'Devices', linkLabel: '管理', onLink: () {}, child: Builder(builder: (context) {
+            final liveDevices = context.lanState?.peers.map(_peerToDeviceInfo).toList();
+            return DevicesPanel(liveDevices: liveDevices);
+          })),
           const SizedBox(height: 22),
           _PhoneSection(title: '传输', titleEn: 'Transfers', child: const TransferPanel()),
           const SizedBox(height: 22),

@@ -472,18 +472,30 @@ class _ClipRowState extends State<_ClipRow> with SingleTickerProviderStateMixin 
 
 // ─── DevicesPanel ─────────────────────────────────────────────
 class DevicesPanel extends StatelessWidget {
-  const DevicesPanel({super.key});
+  /// 若不为 null，展示真实发现的设备；否则展示 kDevices 示例数据。
+  final List<DeviceInfo>? liveDevices;
+  const DevicesPanel({super.key, this.liveDevices});
 
   @override
   Widget build(BuildContext context) {
     final t = context.cfTheme;
+    final devices = liveDevices ?? kDevices;
+    final onlineCount = devices.where((d) => d.online).length;
     return Container(
       decoration: cardDecoration(t),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        PanelHeader(title: '设备', titleEn: 'Devices', count: '3 / 4', linkLabel: '管理', onLink: () {}),
+        PanelHeader(
+          title: '设备',
+          titleEn: 'Devices',
+          count: '$onlineCount / ${devices.length}',
+          linkLabel: '管理',
+          onLink: () {},
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-          child: Column(children: kDevices.map((d) => _DeviceRow(device: d)).toList()),
+          child: Column(
+            children: devices.map((d) => _DeviceRow(device: d)).toList(),
+          ),
         ),
       ]),
     );

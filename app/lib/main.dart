@@ -3,6 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 import 'core/theme/cf_theme.dart';
+import 'core/device/device_identity.dart';
+import 'core/lan/lan_peer_registry.dart';
+import 'core/clipboard/clipboard_service.dart';
+import 'core/sync/sync_orchestrator.dart';
+import 'core/sync/lan_state.dart';
 import 'ui/screens/home_screen.dart';
 
 void main() async {
@@ -32,41 +37,69 @@ class ClipFlowApp extends StatefulWidget {
 
 class _ClipFlowAppState extends State<ClipFlowApp> {
   final _appState = AppState();
+  LanState? _lanState;
 
   @override
-  void initState() { super.initState(); _appState.addListener(() => setState(() {})); }
+  void initState() {
+    super.initState();
+    _appState.addListener(() => setState(() {}));
+    _initLan();
+  }
+
+  Future<void> _initLan() async {
+    final identity = await DeviceIdentity.load();
+    final registry = LanPeerRegistry();
+    final clipboard = ClipboardService();
+    final orchestrator = SyncOrchestrator(
+      identity: identity,
+      registry: registry,
+      clipboard: clipboard,
+    );
+    final lan = LanState(orchestrator: orchestrator, registry: registry);
+    lan.addListener(() => setState(() {}));
+    setState(() => _lanState = lan);
+    await lan.start();
+  }
 
   @override
-  void dispose() { _appState.dispose(); super.dispose(); }
+  void dispose() {
+    _lanState?.stop();
+    _lanState?.dispose();
+    _appState.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final cf = _appState.theme;
-    return CfInheritedTheme(
-      data: cf,
-      child: MaterialApp(
-        title: 'ClipFlow',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme(
-            brightness: cf.isDark ? Brightness.dark : Brightness.light,
-            primary: cf.accent, onPrimary: cf.onAccent,
-            secondary: cf.accent, onSecondary: cf.onAccent,
-            surface: cf.surface, onSurface: cf.text,
-            error: const Color(0xFFE11D48), onError: Colors.white,
-          ),
-          scaffoldBackgroundColor: cf.bg,
-          snackBarTheme: SnackBarThemeData(
-            backgroundColor: cf.text,
-            contentTextStyle: cfUI(color: cf.bg),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(rPill)),
-            behavior: SnackBarBehavior.floating,
-          ),
+    final app = MaterialApp(
+      title: 'ClipFlow',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme(
+          brightness: cf.isDark ? Brightness.dark : Brightness.light,
+          primary: cf.accent, onPrimary: cf.onAccent,
+          secondary: cf.accent, onSecondary: cf.onAccent,
+          surface: cf.surface, onSurface: cf.text,
+          error: const Color(0xFFE11D48), onError: Colors.white,
         ),
-        builder: (context, child) => _AppShell(appState: _appState, child: child!),
-        home: const Scaffold(body: HomeScreen()),
+        scaffoldBackgroundColor: cf.bg,
+        snackBarTheme: SnackBarThemeData(
+          backgroundColor: cf.text,
+          contentTextStyle: cfUI(color: cf.bg),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(rPill)),
+          behavior: SnackBarBehavior.floating,
+        ),
       ),
+      builder: (context, child) => _AppShell(appState: _appState, child: child!),
+      home: const Scaffold(body: HomeScreen()),
     );
+
+    Widget tree = CfInheritedTheme(data: cf, child: app);
+    if (_lanState != null) {
+      tree = InheritedLan(state: _lanState!, child: tree);
+    }
+    return tree;
   }
 }
 
