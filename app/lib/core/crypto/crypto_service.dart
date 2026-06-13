@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
@@ -12,7 +13,7 @@ class CryptoService {
 
   static Future<Uint8List> deriveKey(String password, Uint8List salt) async {
     final sk = await _pbkdf2.deriveKey(
-      secretKey: SecretKey(password.codeUnits),
+      secretKey: SecretKey(utf8.encode(password)),
       nonce: salt,
     );
     return Uint8List.fromList(await sk.extractBytes());

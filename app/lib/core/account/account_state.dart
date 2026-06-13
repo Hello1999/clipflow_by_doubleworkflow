@@ -78,16 +78,7 @@ class AccountState extends ChangeNotifier {
       final resp = await _service.login(email, password);
       await _service.registerDevice(
           resp.token, _deviceId, _deviceName, _platform);
-      _token = resp.token;
-      await _settings.saveToken(resp.token);
-      await _settings.saveExpiresAt(resp.expiresAt);
-      final key = await _escrow.fetchGroupKey(resp.token, password);
-      if (key != null) {
-        groupKey = key;
-      } else {
-        groupKey = CryptoService.randomBytes(32);
-        await _escrow.pushGroupKey(resp.token, groupKey!, password);
-      }
+      await _postAuthSetup(resp, password);
       _loginState = LoginState.loggedIn;
       notifyListeners();
     } catch (e) {
@@ -105,22 +96,26 @@ class AccountState extends ChangeNotifier {
       final resp = await _service.register(email, password);
       await _service.registerDevice(
           resp.token, _deviceId, _deviceName, _platform);
-      _token = resp.token;
-      await _settings.saveToken(resp.token);
-      await _settings.saveExpiresAt(resp.expiresAt);
-      final key = await _escrow.fetchGroupKey(resp.token, password);
-      if (key != null) {
-        groupKey = key;
-      } else {
-        groupKey = CryptoService.randomBytes(32);
-        await _escrow.pushGroupKey(resp.token, groupKey!, password);
-      }
+      await _postAuthSetup(resp, password);
       _loginState = LoginState.loggedIn;
       notifyListeners();
     } catch (e) {
       _loginState = LoginState.error;
       _errorMessage = e.toString().replaceFirst('Exception: ', '');
       notifyListeners();
+    }
+  }
+
+  Future<void> _postAuthSetup(AuthResponse resp, String password) async {
+    _token = resp.token;
+    await _settings.saveToken(resp.token);
+    await _settings.saveExpiresAt(resp.expiresAt);
+    final key = await _escrow.fetchGroupKey(resp.token, password);
+    if (key != null) {
+      groupKey = key;
+    } else {
+      groupKey = CryptoService.randomBytes(32);
+      await _escrow.pushGroupKey(resp.token, groupKey!, password);
     }
   }
 
