@@ -139,7 +139,6 @@ class _DesktopHomeState extends State<_DesktopHome> {
               ],
             );
           }),
-          const SizedBox(height: 4),
           const SizedBox(height: 14),
           Container(
             width: 34, height: 34,
