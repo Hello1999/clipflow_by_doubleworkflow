@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: clipflow
+  datasource:
+    url: jdbc:postgresql://localhost:5432/clipflow
+    username: clipflow
+    password: clipflow
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+
+clipflow:
+  jwt:
+    secret: ${JWT_SECRET:dev-secret-must-be-at-least-32-characters-long-change-me}
+    expiration-ms: 3600000
+  device:
+    max-free: 3
+    max-pro: 10
+
+server:
+  port: 8080
