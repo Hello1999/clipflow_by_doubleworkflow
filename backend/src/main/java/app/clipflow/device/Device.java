@@ -30,6 +30,12 @@ public class Device {
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
+    @Column(name = "push_token")
+    private String pushToken;
+
+    @Column(name = "push_platform")
+    private String pushPlatform;
+
     public UUID getId() { return id; }
     public UUID getAccountId() { return accountId; }
     public void setAccountId(UUID accountId) { this.accountId = accountId; }
@@ -41,13 +47,6 @@ public class Device {
     public void setPublicKey(String publicKey) { this.publicKey = publicKey; }
     public OffsetDateTime getLastSeenAt() { return lastSeenAt; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
-
-    @Column(name = "push_token")
-    private String pushToken;
-
-    @Column(name = "push_platform")
-    private String pushPlatform;
-
     public String getPushToken() { return pushToken; }
     public void setPushToken(String pushToken) { this.pushToken = pushToken; }
     public String getPushPlatform() { return pushPlatform; }
