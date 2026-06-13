@@ -175,7 +175,8 @@ class CfInheritedTheme extends InheritedWidget {
   }
 
   @override
-  bool updateShouldNotify(CfInheritedTheme old) => old.data != data;
+  bool updateShouldNotify(CfInheritedTheme old) =>
+      old.data.isDark != data.isDark || old.data.accent != data.accent;
 }
 
 // AppState lives here to avoid circular imports
