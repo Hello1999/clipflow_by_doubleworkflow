@@ -9,4 +9,5 @@ public interface DeviceRepository extends JpaRepository<Device, UUID> {
     List<Device> findAllByAccountId(UUID accountId);
     long countByAccountId(UUID accountId);
     Optional<Device> findByIdAndAccountId(UUID id, UUID accountId);
+    boolean existsByIdAndAccountId(UUID id, UUID accountId);
 }

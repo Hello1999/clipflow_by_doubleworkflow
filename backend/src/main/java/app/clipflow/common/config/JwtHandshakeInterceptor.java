@@ -1,5 +1,6 @@
 package app.clipflow.common.config;
 
+import app.clipflow.device.DeviceRepository;
 import app.clipflow.security.JwtService;
 import io.jsonwebtoken.Claims;
 import org.springframework.http.server.ServerHttpRequest;
@@ -16,9 +17,11 @@ import java.util.UUID;
 public class JwtHandshakeInterceptor implements HandshakeInterceptor {
 
     private final JwtService jwtService;
+    private final DeviceRepository deviceRepository;
 
-    public JwtHandshakeInterceptor(JwtService jwtService) {
+    public JwtHandshakeInterceptor(JwtService jwtService, DeviceRepository deviceRepository) {
         this.jwtService = jwtService;
+        this.deviceRepository = deviceRepository;
     }
 
     @Override
@@ -33,14 +36,26 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
         UUID accountId = UUID.fromString(claims.getSubject());
         boolean isPro = Boolean.TRUE.equals(claims.get("pro", Boolean.class));
 
-        String deviceId = extractQueryParam(request, "deviceId");
-        if (deviceId == null || deviceId.isBlank()) {
+        String deviceIdStr = extractQueryParam(request, "deviceId");
+        if (deviceIdStr == null || deviceIdStr.isBlank()) {
+            return false;
+        }
+
+        UUID deviceId;
+        try {
+            deviceId = UUID.fromString(deviceIdStr);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+
+        // Verify the device belongs to this account — prevents stealing offline messages
+        if (!deviceRepository.existsByIdAndAccountId(deviceId, accountId)) {
             return false;
         }
 
         attributes.put("accountId", accountId.toString());
         attributes.put("isPro", isPro);
-        attributes.put("deviceId", deviceId);
+        attributes.put("deviceId", deviceIdStr);
         return true;
     }
 
