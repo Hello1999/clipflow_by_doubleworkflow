@@ -80,6 +80,7 @@ class _ClipFlowAppState extends State<ClipFlowApp> {
       identity: _identity!,
       registry: registry,
       clipboard: clipboard,
+      accountState: _accountState!,
       relay: relay,
     );
     final lan = LanState(

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../device/device_identity.dart';
 import '../lan/lan_beacon.dart';
@@ -8,11 +9,14 @@ import '../lan/lan_peer_registry.dart';
 import '../clipboard/clipboard_service.dart';
 import '../relay/relay_client.dart';
 import '../relay/relay_frame.dart';
+import '../account/account_state.dart';
+import '../crypto/crypto_service.dart';
 
 class SyncOrchestrator {
   final DeviceIdentity identity;
   final LanPeerRegistry registry;
   final ClipboardService clipboard;
+  final AccountState accountState;
   RelayClient? relay;
   final http.Client _http;
 
@@ -26,6 +30,7 @@ class SyncOrchestrator {
     required this.identity,
     required this.registry,
     required this.clipboard,
+    required this.accountState,
     this.relay,
     http.Client? httpClient,
   }) : _http = httpClient ?? http.Client() {
@@ -65,9 +70,22 @@ class SyncOrchestrator {
     if (newRelay != null) await _attachRelay(newRelay);
   }
 
-  void _onRelayFrame(RelayFrame frame) {
+  Future<void> _onRelayFrame(RelayFrame frame) async {
     if (frame.type == 'clip' && frame.payload != null) {
-      clipboard.setFromPeer(frame.payload!, frame.clipId ?? frame.from);
+      final key = accountState.groupKey;
+      String content;
+      try {
+        if (key != null) {
+          final ciphertext = base64.decode(frame.payload!);
+          final plainBytes = await CryptoService.decrypt(ciphertext, key);
+          content = utf8.decode(plainBytes);
+        } else {
+          content = frame.payload!;
+        }
+      } catch (_) {
+        return; // 解密失败（key 不匹配或帧损坏），静默丢弃
+      }
+      clipboard.setFromPeer(content, frame.clipId ?? frame.from);
     }
   }
 
@@ -88,8 +106,16 @@ class SyncOrchestrator {
             .timeout(const Duration(seconds: 3));
       } catch (_) {}
     }
-    // relay 广播：服务端自动路由给同账号所有在线设备
-    relay?.sendJson(encodeClipFrame(event.content));
+    final key = accountState.groupKey;
+    final String payload;
+    if (key != null) {
+      final ciphertext = await CryptoService.encrypt(
+          Uint8List.fromList(utf8.encode(event.content)), key);
+      payload = base64.encode(ciphertext);
+    } else {
+      payload = event.content;
+    }
+    relay?.sendJson(encodeClipFrame(payload));
   }
 
   Future<void> stop() async {
