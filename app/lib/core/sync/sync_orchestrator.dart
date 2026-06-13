@@ -60,6 +60,7 @@ class SyncOrchestrator {
     });
 
     _relaySub = relay.frames.listen(_onRelayFrame);
+    relay.addListener(_onRelayStatusChanged);
     _clipSub = clipboard.onClip.listen(_sendToAll);
 
     _sendPresencePings();
@@ -115,11 +116,18 @@ class SyncOrchestrator {
     }
   }
 
+  void _onRelayStatusChanged() {
+    if (relay.status == RelayStatus.connected) {
+      _sendPresencePings();
+    }
+  }
+
   Future<void> stop() async {
     _pruneTimer?.cancel();
     _presenceTimer?.cancel();
     await _clipSub?.cancel();
     await _relaySub?.cancel();
+    relay.removeListener(_onRelayStatusChanged);
     clipboard.stop();
     _beacon.stop();
     await _server.stop();

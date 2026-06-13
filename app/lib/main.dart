@@ -74,8 +74,8 @@ class _ClipFlowAppState extends State<ClipFlowApp> {
 
   @override
   void dispose() {
-    _lanState?.dispose();
-    _lanState?.stop();
+    _lanState?.stop();     // 先触发异步清理（fire-and-forget）
+    _lanState?.dispose();  // 再移除监听器
     _appState.dispose();
     super.dispose();
   }
