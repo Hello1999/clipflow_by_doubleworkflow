@@ -19,6 +19,18 @@ void main() {
       final map = jsonDecode(json) as Map<String, dynamic>;
       expect(map['to'], ['dev-1', 'dev-2']);
     });
+
+    test('includes clipType="text" by default', () {
+      final json = encodeClipFrame('hello');
+      final map = jsonDecode(json) as Map<String, dynamic>;
+      expect(map['clipType'], 'text');
+    });
+
+    test('includes clipType="image" when specified', () {
+      final json = encodeClipFrame('base64data', clipType: 'image');
+      final map = jsonDecode(json) as Map<String, dynamic>;
+      expect(map['clipType'], 'image');
+    });
   });
 
   group('encodePresenceFrame', () {
@@ -61,6 +73,18 @@ void main() {
       expect(frame, isNotNull);
       expect(frame!.payload, isNull);
       expect(frame.clipId, isNull);
+    });
+
+    test('defaults clipType to "text" when field absent (legacy frame)', () {
+      final json = jsonEncode({
+        'type': 'clip',
+        'from': 'dev-1',
+        'payload': 'some text',
+        'clipId': 'abc',
+        'ts': 1718000000000,
+      });
+      final frame = decodeFrame(json);
+      expect(frame!.clipType, 'text');
     });
   });
 }
