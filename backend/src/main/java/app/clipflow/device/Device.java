@@ -41,4 +41,15 @@ public class Device {
     public void setPublicKey(String publicKey) { this.publicKey = publicKey; }
     public OffsetDateTime getLastSeenAt() { return lastSeenAt; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
+
+    @Column(name = "push_token")
+    private String pushToken;
+
+    @Column(name = "push_platform")
+    private String pushPlatform;
+
+    public String getPushToken() { return pushToken; }
+    public void setPushToken(String pushToken) { this.pushToken = pushToken; }
+    public String getPushPlatform() { return pushPlatform; }
+    public void setPushPlatform(String pushPlatform) { this.pushPlatform = pushPlatform; }
 }
