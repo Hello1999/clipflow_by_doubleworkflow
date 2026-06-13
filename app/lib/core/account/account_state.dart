@@ -1,9 +1,25 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'account_service.dart';
 import '../crypto/crypto_service.dart';
 import '../crypto/escrow_service.dart';
 import '../settings/settings_service.dart';
+
+abstract class SecureStorage {
+  Future<String?> read({required String key});
+  Future<void> write({required String key, required String value});
+  Future<void> delete({required String key});
+}
+
+class FlutterSecureStorageAdapter implements SecureStorage {
+  final _s = const FlutterSecureStorage();
+  @override Future<String?> read({required String key}) => _s.read(key: key);
+  @override Future<void> write({required String key, required String value}) =>
+      _s.write(key: key, value: value);
+  @override Future<void> delete({required String key}) => _s.delete(key: key);
+}
 
 enum LoginState { loggedOut, loggingIn, loggedIn, error }
 
@@ -11,6 +27,7 @@ class AccountState extends ChangeNotifier {
   final AccountService _service;
   final SettingsService _settings;
   final EscrowService _escrow;
+  final SecureStorage _secureStorage;
   final String _deviceId;
   final String _deviceName;
   final String _platform;
@@ -24,12 +41,14 @@ class AccountState extends ChangeNotifier {
     required AccountService service,
     required SettingsService settings,
     required EscrowService escrow,
+    required SecureStorage secureStorage,
     required String deviceId,
     required String deviceName,
     required String platform,
   })  : _service = service,
         _settings = settings,
         _escrow = escrow,
+        _secureStorage = secureStorage,
         _deviceId = deviceId,
         _deviceName = deviceName,
         _platform = platform;
@@ -38,6 +57,7 @@ class AccountState extends ChangeNotifier {
     required AccountService service,
     required SettingsService settings,
     required EscrowService escrow,
+    required SecureStorage secureStorage,
     required String deviceId,
     required String deviceName,
     required String platform,
@@ -46,6 +66,7 @@ class AccountState extends ChangeNotifier {
       service: service,
       settings: settings,
       escrow: escrow,
+      secureStorage: secureStorage,
       deviceId: deviceId,
       deviceName: deviceName,
       platform: platform,
@@ -57,8 +78,10 @@ class AccountState extends ChangeNotifier {
         expiresAt.isAfter(DateTime.now())) {
       state._token = token;
       state._loginState = LoginState.loggedIn;
-      // groupKey stays null on cold start — password unavailable to derive KEK.
-      // Relay sends plaintext until user logs out and back in (MVP trade-off).
+      final stored = await secureStorage.read(key: 'cf_group_key');
+      if (stored != null) {
+        state.groupKey = base64.decode(stored);
+      }
     } else if (token != null) {
       await settings.clearToken();
       await settings.clearExpiresAt();
@@ -117,6 +140,10 @@ class AccountState extends ChangeNotifier {
       groupKey = CryptoService.randomBytes(32);
       await _escrow.pushGroupKey(resp.token, groupKey!, password);
     }
+    await _secureStorage.write(
+      key: 'cf_group_key',
+      value: base64.encode(groupKey!),
+    );
   }
 
   Future<void> logout() async {
@@ -126,6 +153,7 @@ class AccountState extends ChangeNotifier {
     _errorMessage = null;
     await _settings.clearToken();
     await _settings.clearExpiresAt();
+    await _secureStorage.delete(key: 'cf_group_key');
     notifyListeners();
   }
 }

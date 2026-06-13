@@ -67,6 +67,7 @@ class _ClipFlowAppState extends State<ClipFlowApp> {
       service: accountService,
       settings: _settingsService!,
       escrow: escrowService,
+      secureStorage: FlutterSecureStorageAdapter(),
       deviceId: _identity!.id,
       deviceName: _identity!.name,
       platform: _identity!.platform,

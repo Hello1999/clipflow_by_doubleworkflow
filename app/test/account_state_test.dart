@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -10,6 +11,13 @@ import 'package:clipflow/core/settings/settings_service.dart';
 
 const _authJson =
     '{"token":"jwt-tok","expiresAt":"2026-07-01T00:00:00Z"}';
+
+class _FakeSecureStorage implements SecureStorage {
+  final _data = <String, String>{};
+  @override Future<String?> read({required String key}) async => _data[key];
+  @override Future<void> write({required String key, required String value}) async { _data[key] = value; }
+  @override Future<void> delete({required String key}) async { _data.remove(key); }
+}
 
 AccountService _mockSvc({int loginStatus = 200, int deviceStatus = 200}) {
   return AccountService(
@@ -38,11 +46,13 @@ Future<AccountState> _makeState({
   AccountService? service,
   SettingsService? settings,
   EscrowService? escrow,
+  SecureStorage? secureStorage,
 }) async {
   return AccountState.load(
     service: service ?? _mockSvc(),
     settings: settings ?? SettingsService(),
     escrow: escrow ?? _mockEscrow404(),
+    secureStorage: secureStorage ?? _FakeSecureStorage(),
     deviceId: 'dev-1',
     deviceName: 'Test Mac',
     platform: 'macos',
@@ -127,6 +137,44 @@ void main() {
       expect(state.groupKey, isNull);
       expect(await settings.getToken(), isNull);
       expect(await settings.getExpiresAt(), isNull);
+    });
+
+    test('load() restores groupKey from secure storage on cold start', () async {
+      final future = DateTime.now().add(const Duration(hours: 1));
+      SharedPreferences.setMockInitialValues({
+        'cf_token': 'saved-tok',
+        'cf_expires_at': future.toIso8601String(),
+      });
+      final secure = _FakeSecureStorage();
+      final fakeKey = Uint8List(32)..fillRange(0, 32, 0xAB);
+      await secure.write(key: 'cf_group_key', value: base64.encode(fakeKey));
+      final state = await _makeState(secureStorage: secure);
+      expect(state.loginState, LoginState.loggedIn);
+      expect(state.groupKey, isNotNull);
+      expect(state.groupKey, equals(fakeKey));
+    });
+
+    test('login() writes groupKey to secure storage', () async {
+      final secure = _FakeSecureStorage();
+      final state = await _makeState(secureStorage: secure);
+      await state.login('user@test.com', 'pass1234');
+      final stored = await secure.read(key: 'cf_group_key');
+      expect(stored, isNotNull);
+      expect(base64.decode(stored!).length, 32);
+    });
+
+    test('logout() deletes groupKey from secure storage', () async {
+      final future = DateTime.now().add(const Duration(hours: 1));
+      SharedPreferences.setMockInitialValues({
+        'cf_token': 'saved-tok',
+        'cf_expires_at': future.toIso8601String(),
+      });
+      final secure = _FakeSecureStorage();
+      final fakeKey = Uint8List(32);
+      await secure.write(key: 'cf_group_key', value: base64.encode(fakeKey));
+      final state = await _makeState(secureStorage: secure);
+      await state.logout();
+      expect(await secure.read(key: 'cf_group_key'), isNull);
     });
   });
 }
