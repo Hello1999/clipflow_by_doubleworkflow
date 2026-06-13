@@ -46,4 +46,11 @@ public class AccountService {
         Instant expiresAt = Instant.now().plusMillis(jwtService.getExpirationMs());
         return new AuthResponse(token, expiresAt);
     }
+
+    public Account findByEmail(String email) {
+        return repo.findByEmail(email.toLowerCase().strip())
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND,
+                        "account_not_found", "Account not found"));
+    }
 }
