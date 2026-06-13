@@ -61,11 +61,11 @@ class RelayClient extends ChangeNotifier {
     if (_disposed) return;
     if (token == null) return; // 匿名模式不连接
     if (_status == RelayStatus.connecting) return;
+    _setStatus(RelayStatus.connecting); // ← set BEFORE first await to avoid race
     await _sub?.cancel();
     _sub = null;
     await _conn?.close();
     _conn = null;
-    _setStatus(RelayStatus.connecting);
     try {
       final uri = Uri.parse(
           '$_wsBase/ws/relay?deviceId=$ownDeviceId&token=${Uri.encodeComponent(token!)}');

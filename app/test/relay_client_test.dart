@@ -130,5 +130,37 @@ void main() {
 
       client.dispose();
     });
+
+    test('connect() after dispose() is a no-op', () async {
+      var connectCount = 0;
+      final client = RelayClient(
+        ownDeviceId: 'dev',
+        token: 'tok',
+        connectFn: (_) async { connectCount++; return _fakeConn(); },
+      );
+      client.dispose();
+      await client.connect();
+      expect(connectCount, 0);
+      expect(client.status, RelayStatus.disconnected);
+    });
+
+    test('connect() failure schedules reconnect', () async {
+      var connectCount = 0;
+      final client = RelayClient(
+        ownDeviceId: 'dev',
+        token: 'tok',
+        connectFn: (_) async {
+          connectCount++;
+          throw Exception('connection refused');
+        },
+      );
+      await client.connect();
+      expect(client.status, RelayStatus.disconnected);
+      expect(connectCount, 1);
+      // Wait for backoff reconnect (1 second)
+      await Future.delayed(const Duration(milliseconds: 1100));
+      expect(connectCount, 2);
+      client.dispose();
+    });
   });
 }
