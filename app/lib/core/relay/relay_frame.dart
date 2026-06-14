@@ -101,6 +101,7 @@ String encodeFileChunkFrame({
     'totalChunks': totalChunks,
     'data': data,
     'to': to,
+    'ts': DateTime.now().millisecondsSinceEpoch,
   });
 }
 

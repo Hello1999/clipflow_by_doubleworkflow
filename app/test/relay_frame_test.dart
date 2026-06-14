@@ -102,6 +102,7 @@ void main() {
       expect(map['fileName'], 'photo.png');
       expect(map['fileSize'], 1024);
       expect(map['fromDeviceName'], 'My Mac');
+      expect((map['ts'] as int), greaterThan(0));
     });
 
     test('decodeFrame parses file_chunk fields', () {
