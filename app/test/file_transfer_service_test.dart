@@ -66,7 +66,7 @@ void main() {
         accountState: state,
         identity: DeviceIdentity(id: 'my-dev', name: 'My Mac', platform: 'macos'),
         httpClient: client,
-        fileWriter: (_, __) async {},
+        fileWriter: (_, _) async {},
       );
 
       final tmpFile = File('${Directory.systemTemp.path}/test_send.txt');
@@ -95,7 +95,7 @@ void main() {
         accountState: state,
         identity: DeviceIdentity(id: 'my-dev', name: 'My Mac', platform: 'macos'),
         httpClient: client,
-        fileWriter: (_, __) async {},
+        fileWriter: (_, _) async {},
         testRelaySend: sentFrames.add,
       );
 
@@ -117,7 +117,7 @@ void main() {
         registry: LanPeerRegistry(),
         accountState: state,
         identity: DeviceIdentity(id: 'my-dev', name: 'My Mac', platform: 'macos'),
-        fileWriter: (_, __) async {},
+        fileWriter: (_, _) async {},
       );
 
       final emitted = <FileTransfer>[];
@@ -152,7 +152,7 @@ void main() {
         accountState: state,
         identity: DeviceIdentity(id: 'my-dev', name: 'My Mac', platform: 'macos'),
         httpClient: client,
-        fileWriter: (_, __) async {},
+        fileWriter: (_, _) async {},
       );
 
       const transferId = 'tid-upload';
@@ -183,7 +183,7 @@ void main() {
         registry: LanPeerRegistry(),
         accountState: state,
         identity: DeviceIdentity(id: 'my-dev', name: 'My Mac', platform: 'macos'),
-        fileWriter: (_, __) async {},
+        fileWriter: (_, _) async {},
         httpClient: MockClient((_) async => http.Response('ok', 200)),
       );
 
