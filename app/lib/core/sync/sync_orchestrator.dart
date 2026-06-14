@@ -12,6 +12,7 @@ import '../relay/relay_client.dart';
 import '../relay/relay_frame.dart';
 import '../account/account_state.dart';
 import '../crypto/crypto_service.dart';
+import '../file/file_transfer_service.dart';
 
 class SyncOrchestrator {
   final DeviceIdentity identity;
@@ -20,6 +21,8 @@ class SyncOrchestrator {
   final AccountState accountState;
   RelayClient? relay;
   final http.Client _http;
+
+  late final FileTransferService fileTransfer;
 
   final _notices = StreamController<String>.broadcast();
   Stream<String> get notices => _notices.stream;
@@ -38,11 +41,21 @@ class SyncOrchestrator {
     this.relay,
     http.Client? httpClient,
   }) : _http = httpClient ?? http.Client() {
+    fileTransfer = FileTransferService(
+      accountState: accountState,
+      identity: identity,
+    );
     _beacon = LanBeacon(
       identity: identity,
       onPeerDiscovered: registry.upsert,
     );
-    _server = LanHttpServer(onClipReceived: _onLanClipReceived);
+    _server = LanHttpServer(
+      onClipReceived: _onLanClipReceived,
+      onFileRequest: (req, fromIp) => fileTransfer.onIncomingRequest(req, fromIp),
+      onFileAccept: (id) => fileTransfer.onLanAccepted(id),
+      onFileReject: (id) => fileTransfer.onRelayRejected(id),
+      onFileData: (id, bytes) => fileTransfer.onLanFileData(id, bytes),
+    );
   }
 
   void _onLanClipReceived(ClipPayload payload) {
@@ -73,6 +86,7 @@ class SyncOrchestrator {
   }
 
   Future<void> _attachRelay(RelayClient r) async {
+    fileTransfer.relay = r;
     _relaySub = r.frames.listen(_onRelayFrame);
     await r.connect();
   }
@@ -86,6 +100,39 @@ class SyncOrchestrator {
   }
 
   Future<void> _onRelayFrame(RelayFrame frame) async {
+    // File transfer relay frames
+    if (frame.type == 'file_request') {
+      if (frame.transferId != null && frame.fileName != null) {
+        await fileTransfer.onRelayRequest(
+          FileTransferRequest(
+            transferId: frame.transferId!,
+            fileName: frame.fileName!,
+            fileSize: frame.fileSize ?? 0,
+            fromDeviceId: frame.from,
+            fromDeviceName: frame.fromDeviceName ?? frame.from,
+          ),
+          frame.from,
+        );
+      }
+      return;
+    }
+    if (frame.type == 'file_accept') {
+      if (frame.transferId != null) {
+        await fileTransfer.onRelayAccepted(frame.transferId!);
+      }
+      return;
+    }
+    if (frame.type == 'file_reject') {
+      if (frame.transferId != null) {
+        await fileTransfer.onRelayRejected(frame.transferId!);
+      }
+      return;
+    }
+    if (frame.type == 'file_chunk') {
+      await fileTransfer.onRelayChunk(frame);
+      return;
+    }
+
     if (frame.type != 'clip' || frame.payload == null) return;
 
     if (frame.clipType == 'image') {
@@ -196,6 +243,7 @@ class SyncOrchestrator {
     await _server.stop();
     relay?.dispose();
     await _notices.close();
+    fileTransfer.dispose();
     _http.close();
   }
 
