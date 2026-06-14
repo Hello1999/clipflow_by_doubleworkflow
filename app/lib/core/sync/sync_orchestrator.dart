@@ -44,6 +44,7 @@ class SyncOrchestrator {
     fileTransfer = FileTransferService(
       accountState: accountState,
       identity: identity,
+      httpClient: _http,
     );
     _beacon = LanBeacon(
       identity: identity,
