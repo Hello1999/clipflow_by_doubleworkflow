@@ -150,7 +150,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return MediaQuery.of(context).size.width >= 900
         ? _DesktopHome(onSendFile: _pickAndSend)
-        : const _PhoneHome();
+        : _PhoneHome(onSendFile: _pickAndSend);
   }
 }
 
@@ -410,7 +410,8 @@ class _BentoGrid extends StatelessWidget {
 // ─── Phone ────────────────────────────────────────────────────
 
 class _PhoneHome extends StatefulWidget {
-  const _PhoneHome();
+  final VoidCallback? onSendFile;
+  const _PhoneHome({this.onSendFile});
 
   @override
   State<_PhoneHome> createState() => _PhoneHomeState();
@@ -433,7 +434,7 @@ class _PhoneHomeState extends State<_PhoneHome> {
         padding: const EdgeInsets.fromLTRB(18, 6, 18, 100),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _PhoneHero(), const SizedBox(height: 18),
-          _PhoneActions(), const SizedBox(height: 18),
+          _PhoneActions(onSendFile: widget.onSendFile), const SizedBox(height: 18),
           const FlowRailCard(compact: true), const SizedBox(height: 14),
           const StatsGrid(compact: true), const SizedBox(height: 22),
           _PhoneSection(title: '最近', titleEn: 'Recent', linkLabel: 'Feed', onLink: () {}, child: const RecentPanel()),
@@ -486,12 +487,15 @@ class _PhoneHero extends StatelessWidget {
 }
 
 class _PhoneActions extends StatelessWidget {
+  final VoidCallback? onSendFile;
+  const _PhoneActions({this.onSendFile});
+
   @override
   Widget build(BuildContext context) {
     return Row(children: [
       Expanded(child: SizedBox(height: 44, child: _AccentFull(icon: Icons.add_rounded, label: '捕获'))),
       const SizedBox(width: 9),
-      Expanded(child: SizedBox(height: 44, child: _GhostFull(icon: Icons.swap_vert_rounded, label: '发送文件'))),
+      Expanded(child: SizedBox(height: 44, child: _GhostFull(icon: Icons.swap_vert_rounded, label: '发送文件', onTap: onSendFile))),
       const SizedBox(width: 9),
       SquareIconButton(icon: Icons.devices_rounded, onTap: () {}),
     ]);
@@ -522,12 +526,14 @@ class _AccentFull extends StatelessWidget {
 class _GhostFull extends StatelessWidget {
   final IconData icon;
   final String label;
-  const _GhostFull({required this.icon, required this.label});
+  final VoidCallback? onTap;
+  const _GhostFull({required this.icon, required this.label, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final t = context.cfTheme;
     return GestureDetector(
+      onTap: onTap,
       child: Container(
         decoration: BoxDecoration(color: t.surface, border: Border.all(color: t.border2), borderRadius: BorderRadius.circular(rBtn)),
         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
