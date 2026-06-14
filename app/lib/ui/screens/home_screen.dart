@@ -514,7 +514,9 @@ class _PhoneHomeState extends State<_PhoneHome> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(children: [
+    return SafeArea(
+      bottom: false,
+      child: Stack(children: [
       Positioned.fill(child: IndexedStack(
         index: _tabIndex,
         children: [
@@ -553,7 +555,7 @@ class _PhoneHomeState extends State<_PhoneHome> {
       )),
       Positioned(left: 0, right: 0, bottom: 0,
           child: _PhoneTabBar(tabs: _tabs, selectedIndex: _tabIndex, onTap: (i) => setState(() => _tabIndex = i))),
-    ]);
+    ]));
   }
 }
 
@@ -898,6 +900,8 @@ class _SettingsTabContentState extends State<_SettingsTabContent> {
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 80),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _ThemeColorSection(),
+        const SizedBox(height: 32),
         Text('Server URL',
             style: cfUI(size: 13, weight: FontWeight.w600, color: t.text2)),
         const SizedBox(height: 8),
@@ -959,6 +963,100 @@ class _SettingsTabContentState extends State<_SettingsTabContent> {
           ),
         ],
       ]),
+    );
+  }
+}
+
+// ─── 主题/颜色设置 ────────────────────────────────────────────
+
+class _ThemeColorSection extends StatelessWidget {
+  const _ThemeColorSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    final app = context.appState;
+    if (app == null) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('外观', style: cfUI(size: 13, weight: FontWeight.w600, color: t.text2)),
+      const SizedBox(height: 12),
+      Container(
+        decoration: BoxDecoration(
+          color: t.surface2,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: t.border),
+        ),
+        padding: const EdgeInsets.all(3),
+        child: Row(children: [
+          _ThemeToggleBtn(
+            label: '浅色', icon: Icons.wb_sunny_outlined,
+            isActive: !app.isDark,
+            onTap: () => app.setTheme(false),
+          ),
+          _ThemeToggleBtn(
+            label: '深色', icon: Icons.nightlight_outlined,
+            isActive: app.isDark,
+            onTap: () => app.setTheme(true),
+          ),
+        ]),
+      ),
+      const SizedBox(height: 16),
+      Text('主题色', style: cfUI(size: 13, weight: FontWeight.w600, color: t.text2)),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: kAccents.entries.map((e) {
+          final isOn = app.accentName == e.key;
+          return GestureDetector(
+            onTap: () => app.setAccent(e.key),
+            child: Container(
+              width: 28, height: 28,
+              decoration: BoxDecoration(
+                color: e.value, shape: BoxShape.circle,
+                boxShadow: isOn
+                    ? [BoxShadow(color: t.surface, spreadRadius: 2), BoxShadow(color: e.value, spreadRadius: 4)]
+                    : null,
+              ),
+              child: isOn ? const Icon(Icons.check, size: 14, color: Colors.white) : null,
+            ),
+          );
+        }).toList(),
+      ),
+    ]);
+  }
+}
+
+class _ThemeToggleBtn extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool isActive;
+  final VoidCallback onTap;
+  const _ThemeToggleBtn({required this.label, required this.icon, required this.isActive, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: isActive ? t.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: isActive && !t.isDark
+                ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 1))]
+                : null,
+          ),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(icon, size: 15, color: isActive ? t.text : t.text3),
+            const SizedBox(width: 6),
+            Text(label, style: cfUI(size: 13, weight: FontWeight.w600, color: isActive ? t.text : t.text3)),
+          ]),
+        ),
+      ),
     );
   }
 }

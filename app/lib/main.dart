@@ -28,7 +28,7 @@ void main() async {
   if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
     await windowManager.ensureInitialized();
     await windowManager.waitUntilReadyToShow(
-      const WindowOptions(size: Size(1280, 800), minimumSize: Size(900, 600), center: true, title: 'ClipFlow'),
+      const WindowOptions(size: Size(1280, 800), minimumSize: Size(375, 600), center: true, title: 'ClipFlow'),
       () async { await windowManager.show(); await windowManager.focus(); },
     );
   }
@@ -171,11 +171,12 @@ class _ClipFlowAppState extends State<ClipFlowApp> {
           behavior: SnackBarBehavior.floating,
         ),
       ),
-      builder: (context, child) => _AppShell(appState: _appState, child: child!),
+      builder: (context, child) => _AppShell(child: child!),
       home: const Scaffold(body: HomeScreen()),
     );
 
     Widget tree = CfInheritedTheme(data: cf, child: app);
+    tree = InheritedAppState(appState: _appState, child: tree);
     if (_lanState != null) {
       tree = InheritedLan(state: _lanState!, child: tree);
     }
@@ -184,9 +185,8 @@ class _ClipFlowAppState extends State<ClipFlowApp> {
 }
 
 class _AppShell extends StatelessWidget {
-  final AppState appState;
   final Widget child;
-  const _AppShell({required this.appState, required this.child});
+  const _AppShell({required this.child});
 
   @override
   Widget build(BuildContext context) {
@@ -196,14 +196,13 @@ class _AppShell extends StatelessWidget {
     return Stack(children: [
       Positioned.fill(child: Container(color: t.stage, child: child)),
       Positioned(top: 18, left: 0, right: 0,
-          child: Center(child: _FloatingToolbar(appState: appState))),
+          child: const Center(child: _FloatingToolbar())),
     ]);
   }
 }
 
 class _FloatingToolbar extends StatelessWidget {
-  final AppState appState;
-  const _FloatingToolbar({required this.appState});
+  const _FloatingToolbar();
 
   @override
   Widget build(BuildContext context) {
@@ -212,42 +211,17 @@ class _FloatingToolbar extends StatelessWidget {
       decoration: BoxDecoration(
         color: t.surface, border: Border.all(color: t.border),
         borderRadius: BorderRadius.circular(rPill),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.16), blurRadius: 28, offset: const Offset(0, 8))],
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.16), blurRadius: 28, offset: const Offset(0, 8))],
       ),
-      padding: const EdgeInsets.fromLTRB(18, 7, 8, 7),
+      padding: const EdgeInsets.fromLTRB(18, 7, 18, 7),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Row(children: [
-          Container(width: 20, height: 20,
-              decoration: BoxDecoration(color: t.accent, borderRadius: BorderRadius.circular(5)),
-              child: const Icon(Icons.content_copy_rounded, size: 12, color: Colors.white)),
-          const SizedBox(width: 9),
-          Text('ClipFlow', style: cfUI(size: 14, weight: FontWeight.w600, color: t.text, letterSpacing: -0.01)),
-        ]),
+        Container(width: 20, height: 20,
+            decoration: BoxDecoration(color: t.accent, borderRadius: BorderRadius.circular(5)),
+            child: const Icon(Icons.content_copy_rounded, size: 12, color: Colors.white)),
+        const SizedBox(width: 9),
+        Text('ClipFlow', style: cfUI(size: 14, weight: FontWeight.w600, color: t.text, letterSpacing: -0.01)),
         _Sep(),
         Text('主屏 · 概览', style: cfUI(size: 12.5, weight: FontWeight.w500, color: t.text3)),
-        _Sep(),
-        Container(
-          decoration: BoxDecoration(color: t.surface2, borderRadius: BorderRadius.circular(rPill)),
-          padding: const EdgeInsets.all(3),
-          child: Row(children: [
-            _ThemeBtn(label: '浅色', icon: Icons.wb_sunny_outlined, isActive: !appState.isDark, onTap: () => appState.setTheme(false)),
-            _ThemeBtn(label: '深色', icon: Icons.nightlight_outlined, isActive: appState.isDark, onTap: () => appState.setTheme(true)),
-          ]),
-        ),
-        _Sep(),
-        Row(children: kAccents.entries.map((e) {
-          final isOn = appState.accentName == e.key;
-          return GestureDetector(
-            onTap: () => appState.setAccent(e.key),
-            child: Container(
-              width: 17, height: 17, margin: const EdgeInsets.symmetric(horizontal: 4),
-              decoration: BoxDecoration(color: e.value, shape: BoxShape.circle,
-                  boxShadow: isOn
-                      ? [BoxShadow(color: t.surface, spreadRadius: 2), BoxShadow(color: e.value, spreadRadius: 3.5)]
-                      : null),
-            ),
-          );
-        }).toList()),
       ]),
     );
   }
@@ -261,34 +235,3 @@ class _Sep extends StatelessWidget {
   }
 }
 
-class _ThemeBtn extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool isActive;
-  final VoidCallback onTap;
-  const _ThemeBtn({required this.label, required this.icon, required this.isActive, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.cfTheme;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
-        decoration: BoxDecoration(
-          color: isActive ? (t.isDark ? t.accent : t.surface) : Colors.transparent,
-          borderRadius: BorderRadius.circular(rPill),
-          boxShadow: isActive && !t.isDark
-              ? [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 2, offset: const Offset(0, 1))] : null,
-        ),
-        child: Row(children: [
-          Icon(icon, size: 15, color: isActive ? (t.isDark ? t.onAccent : t.text) : t.text3),
-          const SizedBox(width: 6),
-          Text(label, style: cfUI(size: 12.5, weight: FontWeight.w600,
-              color: isActive ? (t.isDark ? t.onAccent : t.text) : t.text3)),
-        ]),
-      ),
-    );
-  }
-}

@@ -154,7 +154,7 @@ BoxDecoration cardDecoration(CfThemeData t) => BoxDecoration(
   border: Border.all(color: t.border),
   borderRadius: BorderRadius.circular(rCard),
   boxShadow: t.isDark
-      ? [BoxShadow(color: Colors.black.withOpacity(0.3), blurRadius: 2, offset: const Offset(0, 1))]
+      ? [BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 2, offset: const Offset(0, 1))]
       : [
           BoxShadow(color: const Color(0x0A1C1A17), blurRadius: 2, offset: const Offset(0, 1)),
           BoxShadow(color: const Color(0x0D1C1A17), blurRadius: 3, offset: const Offset(0, 1)),
@@ -177,6 +177,21 @@ class CfInheritedTheme extends InheritedWidget {
   @override
   bool updateShouldNotify(CfInheritedTheme old) =>
       old.data.isDark != data.isDark || old.data.accent != data.accent;
+}
+
+class InheritedAppState extends InheritedWidget {
+  final AppState appState;
+  const InheritedAppState({super.key, required this.appState, required super.child});
+
+  static AppState? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<InheritedAppState>()?.appState;
+
+  @override
+  bool updateShouldNotify(InheritedAppState old) => old.appState != appState;
+}
+
+extension AppStateContext on BuildContext {
+  AppState? get appState => InheritedAppState.of(this);
 }
 
 // AppState lives here to avoid circular imports
