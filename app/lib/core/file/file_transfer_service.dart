@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 import '../relay/relay_frame.dart';
@@ -81,7 +82,6 @@ const _chunkSize = 256 * 1024; // 256 KB
 const _uuid = Uuid();
 
 class FileTransferService {
-  final LanPeerRegistry registry;
   final AccountState accountState;
   final DeviceIdentity identity;
   final http.Client _http;
@@ -101,7 +101,6 @@ class FileTransferService {
   Stream<FileTransfer> get transfers => _controller.stream;
 
   FileTransferService({
-    required this.registry,
     required this.accountState,
     required this.identity,
     http.Client? httpClient,
@@ -371,14 +370,15 @@ class FileTransferService {
   }
 
   Future<void> _writeFile(String fileName, Uint8List bytes) async {
-    final String path;
+    final safeName = p.basename(fileName);
+    final String filePath;
     if (_hasCustomWriter) {
-      path = '${Directory.systemTemp.path}/$fileName';
+      filePath = '${Directory.systemTemp.path}/$safeName';
     } else {
       final dir = await getDownloadsDirectory();
-      path = '${dir?.path ?? Directory.systemTemp.path}/$fileName';
+      filePath = '${dir?.path ?? Directory.systemTemp.path}/$safeName';
     }
-    await _fileWriter(path, bytes);
+    await _fileWriter(filePath, bytes);
   }
 
   void _update(String transferId, TransferStatus status, {int? bytes}) {
@@ -387,6 +387,13 @@ class FileTransferService {
     t.status = status;
     if (bytes != null) t.bytesTransferred = bytes;
     _controller.add(t);
+    if (status == TransferStatus.done ||
+        status == TransferStatus.failed ||
+        status == TransferStatus.rejected) {
+      _pendingBytes.remove(transferId);
+      _pendingLanTarget.remove(transferId);
+      _pendingLanSenderIp.remove(transferId);
+    }
   }
 
   // ── Test helpers ──────────────────────────────────────────────

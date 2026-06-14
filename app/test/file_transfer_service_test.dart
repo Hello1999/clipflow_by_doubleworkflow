@@ -7,7 +7,6 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:clipflow/core/file/file_transfer_service.dart';
 import 'package:clipflow/core/lan/lan_peer.dart';
-import 'package:clipflow/core/lan/lan_peer_registry.dart';
 import 'package:clipflow/core/device/device_identity.dart';
 import 'package:clipflow/core/account/account_state.dart';
 import 'package:clipflow/core/account/account_service.dart';
@@ -62,7 +61,6 @@ void main() {
       });
       final state = await _makeAccountState();
       final svc = FileTransferService(
-        registry: LanPeerRegistry(),
         accountState: state,
         identity: DeviceIdentity(id: 'my-dev', name: 'My Mac', platform: 'macos'),
         httpClient: client,
@@ -91,7 +89,6 @@ void main() {
       final state = await _makeAccountState();
       final sentFrames = <String>[];
       final svc = FileTransferService(
-        registry: LanPeerRegistry(),
         accountState: state,
         identity: DeviceIdentity(id: 'my-dev', name: 'My Mac', platform: 'macos'),
         httpClient: client,
@@ -114,7 +111,6 @@ void main() {
     test('onIncomingRequest() emits pending FileTransfer', () async {
       final state = await _makeAccountState();
       final svc = FileTransferService(
-        registry: LanPeerRegistry(),
         accountState: state,
         identity: DeviceIdentity(id: 'my-dev', name: 'My Mac', platform: 'macos'),
         fileWriter: (_, _) async {},
@@ -148,7 +144,6 @@ void main() {
       });
       final state = await _makeAccountState();
       final svc = FileTransferService(
-        registry: LanPeerRegistry(),
         accountState: state,
         identity: DeviceIdentity(id: 'my-dev', name: 'My Mac', platform: 'macos'),
         httpClient: client,
@@ -180,7 +175,6 @@ void main() {
     test('reject() emits rejected status', () async {
       final state = await _makeAccountState();
       final svc = FileTransferService(
-        registry: LanPeerRegistry(),
         accountState: state,
         identity: DeviceIdentity(id: 'my-dev', name: 'My Mac', platform: 'macos'),
         fileWriter: (_, _) async {},
@@ -212,7 +206,6 @@ void main() {
       Uint8List? writtenBytes;
       final state = await _makeAccountState();
       final svc = FileTransferService(
-        registry: LanPeerRegistry(),
         accountState: state,
         identity: DeviceIdentity(id: 'my-dev', name: 'My Mac', platform: 'macos'),
         fileWriter: (path, bytes) async {
@@ -258,7 +251,6 @@ void main() {
       Uint8List? writtenBytes;
       final state = await _makeAccountState();
       final svc = FileTransferService(
-        registry: LanPeerRegistry(),
         accountState: state,
         identity: DeviceIdentity(id: 'my-dev', name: 'My Mac', platform: 'macos'),
         fileWriter: (_, bytes) async { writtenBytes = bytes; },
