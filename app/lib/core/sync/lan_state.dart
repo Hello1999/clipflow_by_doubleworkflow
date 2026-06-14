@@ -46,14 +46,16 @@ class LanState extends ChangeNotifier {
     notifyListeners();
   }
 
-  FileTransferState get fileTransferState =>
+  late final FileTransferState _fileTransferState =
       FileTransferState(orchestrator.fileTransfer);
+  FileTransferState get fileTransferState => _fileTransferState;
 
   @override
   void dispose() {
     registry.removeListener(notifyListeners);
     accountState.removeListener(notifyListeners);
     _relay?.removeListener(notifyListeners);
+    _fileTransferState.dispose();
     super.dispose();
   }
 }

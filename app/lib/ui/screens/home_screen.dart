@@ -38,6 +38,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<String>? _noticeSub;
   StreamSubscription<FileTransfer>? _transferSub;
+  final _shownDialogIds = <String>{};
 
   @override
   void didChangeDependencies() {
@@ -65,6 +66,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _onTransfer(FileTransfer t) {
     if (!t.isOutgoing && t.status == TransferStatus.pending) {
+      if (_shownDialogIds.contains(t.transferId)) return;
+      _shownDialogIds.add(t.transferId);
       if (mounted) {
         _showIncomingDialog(t);
       } else {
@@ -534,6 +537,7 @@ class _GhostFull extends StatelessWidget {
     final t = context.cfTheme;
     return GestureDetector(
       onTap: onTap,
+      behavior: HitTestBehavior.opaque,
       child: Container(
         decoration: BoxDecoration(color: t.surface, border: Border.all(color: t.border2), borderRadius: BorderRadius.circular(rBtn)),
         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
