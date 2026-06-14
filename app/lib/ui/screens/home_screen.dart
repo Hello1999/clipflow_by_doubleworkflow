@@ -6,12 +6,14 @@ import 'package:local_notifier/local_notifier.dart';
 import '../../core/theme/cf_theme.dart';
 import '../../core/models/ui_models.dart';
 import '../../core/sync/lan_state.dart';
-import '../../core/relay/relay_client.dart';
 import '../../core/lan/lan_peer.dart';
 import '../../core/file/file_transfer_service.dart';
 import '../widgets/cf_widgets.dart';
 import 'login_screen.dart';
-import 'settings_screen.dart';
+import 'devices_screen.dart';
+import 'feed_screen.dart';
+import 'transfers_screen.dart';
+import '../../core/account/account_service.dart' show AccountService;
 
 DeviceType _platformToDeviceType(String platform) => switch (platform) {
   'macos' => DeviceType.laptop,
@@ -222,15 +224,7 @@ class _DesktopHomeState extends State<_DesktopHome> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 GestureDetector(
-                  onTap: lan == null
-                      ? null
-                      : () => Navigator.of(ctx).push(MaterialPageRoute(
-                            builder: (_) => SettingsScreen(
-                              accountState: lan.accountState,
-                              settingsService: lan.settingsService,
-                              currentDeviceId: lan.ownDeviceId,
-                            ),
-                          )),
+                  onTap: () => setState(() => _navIndex = 4),
                   child: Icon(Icons.settings_outlined,
                       size: 18, color: t.text3),
                 ),
@@ -283,7 +277,21 @@ class _DesktopHomeState extends State<_DesktopHome> {
         ]),
       ),
       Container(width: 1, color: t.border),
-      Expanded(child: Container(color: t.bg, child: _DesktopContent(onSendFile: widget.onSendFile))),
+      Expanded(
+        child: Container(
+          color: t.bg,
+          child: IndexedStack(
+            index: _navIndex,
+            children: [
+              _DesktopContent(onSendFile: widget.onSendFile),
+              const FeedPage(),
+              const _DevicesTabContent(),
+              const TransfersPage(),
+              const _SettingsTabContent(),
+            ],
+          ),
+        ),
+      ),
     ]);
   }
 }
@@ -433,23 +441,41 @@ class _PhoneHomeState extends State<_PhoneHome> {
   @override
   Widget build(BuildContext context) {
     return Stack(children: [
-      Positioned.fill(child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(18, 6, 18, 100),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _PhoneHero(), const SizedBox(height: 18),
-          _PhoneActions(onSendFile: widget.onSendFile), const SizedBox(height: 18),
-          const FlowRailCard(compact: true), const SizedBox(height: 14),
-          const StatsGrid(compact: true), const SizedBox(height: 22),
-          _PhoneSection(title: '最近', titleEn: 'Recent', linkLabel: 'Feed', onLink: () {}, child: const RecentPanel()),
-          const SizedBox(height: 22),
-          _PhoneSection(title: '设备', titleEn: 'Devices', linkLabel: '管理', onLink: () {}, child: Builder(builder: (context) {
-            final liveDevices = context.lanState?.peers.map(_peerToDeviceInfo).toList();
-            return DevicesPanel(liveDevices: liveDevices);
-          })),
-          const SizedBox(height: 22),
-          _PhoneSection(title: '传输', titleEn: 'Transfers', child: const TransferPanel()),
-          const SizedBox(height: 22),
-        ]),
+      Positioned.fill(child: IndexedStack(
+        index: _tabIndex,
+        children: [
+          SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 100),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _PhoneHero(), const SizedBox(height: 18),
+              _PhoneActions(onSendFile: widget.onSendFile), const SizedBox(height: 18),
+              const FlowRailCard(compact: true), const SizedBox(height: 14),
+              const StatsGrid(compact: true), const SizedBox(height: 22),
+              _PhoneSection(
+                title: '最近', titleEn: 'Recent', linkLabel: 'Feed',
+                onLink: () => setState(() => _tabIndex = 1),
+                child: const RecentPanel()),
+              const SizedBox(height: 22),
+              _PhoneSection(
+                title: '设备', titleEn: 'Devices', linkLabel: '管理',
+                onLink: () => setState(() => _tabIndex = 2),
+                child: Builder(builder: (context) {
+                  final liveDevices = context.lanState?.peers.map(_peerToDeviceInfo).toList();
+                  return DevicesPanel(liveDevices: liveDevices);
+                })),
+              const SizedBox(height: 22),
+              _PhoneSection(
+                title: '传输', titleEn: 'Transfers', linkLabel: '全部',
+                onLink: () => setState(() => _tabIndex = 3),
+                child: const TransferPanel()),
+              const SizedBox(height: 22),
+            ]),
+          ),
+          const FeedPage(),
+          const _DevicesTabContent(),
+          const TransfersPage(),
+          const _SettingsTabContent(),
+        ],
       )),
       Positioned(left: 0, right: 0, bottom: 0,
           child: _PhoneTabBar(tabs: _tabs, selectedIndex: _tabIndex, onTap: (i) => setState(() => _tabIndex = i))),
@@ -516,7 +542,7 @@ class _AccentFull extends StatelessWidget {
     return GestureDetector(
       child: Container(
         decoration: BoxDecoration(color: t.accent, borderRadius: BorderRadius.circular(rBtn),
-            boxShadow: [BoxShadow(color: t.accentPress.withOpacity(0.3), blurRadius: 2, offset: const Offset(0, 1))]),
+            boxShadow: [BoxShadow(color: t.accentPress.withValues(alpha: 0.3), blurRadius: 2, offset: const Offset(0, 1))]),
         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           Icon(icon, size: 18, color: t.onAccent), const SizedBox(width: 8),
           Text(label, style: cfUI(size: 14, weight: FontWeight.w600, color: t.onAccent)),
@@ -579,6 +605,206 @@ class _PhoneSection extends StatelessWidget {
   }
 }
 
+// ─── 设备 Tab ─────────────────────────────────────────────────
+
+class _DevicesTabContent extends StatelessWidget {
+  const _DevicesTabContent();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    final lan = context.lanState;
+    if (lan == null) return const SizedBox.shrink();
+    final peers = lan.peers;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 80),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('局域网设备',
+            style: cfUI(size: 13, weight: FontWeight.w600, color: t.text2)),
+        const SizedBox(height: 12),
+        if (peers.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Center(
+                child: Text('暂未发现局域网设备',
+                    style: cfUI(size: 13, color: t.text3))),
+          )
+        else
+          for (final peer in peers) _PeerRow(peer: peer),
+        if (lan.isLoggedIn) ...[
+          const SizedBox(height: 24),
+          Container(
+            decoration: BoxDecoration(
+              color: t.surface,
+              border: Border.all(color: t.border),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: ListTile(
+              title: Text('管理已注册设备', style: cfUI(color: t.text)),
+              trailing: Icon(Icons.arrow_forward_ios, size: 14, color: t.text3),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => DevicesScreen(
+                  accountState: lan.accountState,
+                  accountService: AccountService(settings: lan.settingsService),
+                  currentDeviceId: lan.ownDeviceId,
+                ),
+              )),
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+class _PeerRow extends StatelessWidget {
+  final LanPeer peer;
+  const _PeerRow({required this.peer});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: t.surface,
+        border: Border.all(color: t.border),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(children: [
+        OnlineDot(online: peer.isOnline, size: 7),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(peer.name,
+                style: cfUI(size: 13, weight: FontWeight.w600, color: t.text)),
+            Text('${peer.platform} · ${peer.ip}',
+                style: cfUI(size: 11, color: t.text3)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+// ─── 设置 Tab ─────────────────────────────────────────────────
+
+class _SettingsTabContent extends StatefulWidget {
+  const _SettingsTabContent();
+
+  @override
+  State<_SettingsTabContent> createState() => _SettingsTabContentState();
+}
+
+class _SettingsTabContentState extends State<_SettingsTabContent> {
+  final _urlCtrl = TextEditingController();
+  bool _loaded = false;
+  bool _saving = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loaded) return;
+    _loaded = true;
+    _loadUrl();
+  }
+
+  Future<void> _loadUrl() async {
+    final lan = context.lanState;
+    if (lan == null || !mounted) return;
+    final url = await lan.settingsService.getServerUrl();
+    if (mounted) setState(() => _urlCtrl.text = url);
+  }
+
+  Future<void> _save() async {
+    final lan = context.lanState;
+    if (lan == null) return;
+    setState(() => _saving = true);
+    await lan.settingsService.saveServerUrl(_urlCtrl.text.trim());
+    if (mounted) setState(() => _saving = false);
+  }
+
+  @override
+  void dispose() {
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    final lan = context.lanState;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 80),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Server URL',
+            style: cfUI(size: 13, weight: FontWeight.w600, color: t.text2)),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _urlCtrl,
+          decoration: InputDecoration(
+            hintText: 'http://localhost:8080',
+            hintStyle: cfUI(color: t.text3),
+            border:
+                OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          style: cfUI(color: t.text),
+        ),
+        const SizedBox(height: 12),
+        ElevatedButton(
+          onPressed: _saving ? null : _save,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: t.accent,
+            foregroundColor: t.onAccent,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10)),
+          ),
+          child: Text(_saving ? '保存中...' : '保存',
+              style:
+                  cfUI(size: 14, weight: FontWeight.w600, color: t.onAccent)),
+        ),
+        if (lan != null && lan.isLoggedIn) ...[
+          const SizedBox(height: 32),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('管理设备', style: cfUI(color: t.text)),
+            trailing:
+                Icon(Icons.arrow_forward_ios, size: 14, color: t.text3),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => DevicesScreen(
+                accountState: lan.accountState,
+                accountService:
+                    AccountService(settings: lan.settingsService),
+                currentDeviceId: lan.ownDeviceId,
+              ),
+            )),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () => lan.accountState.logout(),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFFE11D48),
+              side: const BorderSide(color: Color(0xFFE11D48)),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+            ),
+            child: Text('退出登录',
+                style: cfUI(
+                    size: 14,
+                    weight: FontWeight.w600,
+                    color: const Color(0xFFE11D48))),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+// ─── Phone Tab Bar ────────────────────────────────────────────
+
 class _PhoneTabBar extends StatelessWidget {
   final List<(IconData, String)> tabs;
   final int selectedIndex;
@@ -590,7 +816,7 @@ class _PhoneTabBar extends StatelessWidget {
     final t = context.cfTheme;
     return Container(
       height: 84,
-      decoration: BoxDecoration(color: t.surface.withOpacity(0.86), border: Border(top: BorderSide(color: t.border))),
+      decoration: BoxDecoration(color: t.surface.withValues(alpha: 0.86), border: Border(top: BorderSide(color: t.border))),
       child: Row(children: [
         for (int i = 0; i < tabs.length; i++)
           Expanded(child: GestureDetector(
