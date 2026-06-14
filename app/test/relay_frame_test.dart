@@ -87,4 +87,38 @@ void main() {
       expect(frame!.clipType, 'text');
     });
   });
+
+  group('file transfer frames', () {
+    test('encodeFileRequestFrame contains all required fields', () {
+      final json = encodeFileRequestFrame(
+        transferId: 'tid-1',
+        fileName: 'photo.png',
+        fileSize: 1024,
+        fromDeviceName: 'My Mac',
+      );
+      final map = jsonDecode(json) as Map<String, dynamic>;
+      expect(map['type'], 'file_request');
+      expect(map['transferId'], 'tid-1');
+      expect(map['fileName'], 'photo.png');
+      expect(map['fileSize'], 1024);
+      expect(map['fromDeviceName'], 'My Mac');
+    });
+
+    test('decodeFrame parses file_chunk fields', () {
+      final json = jsonEncode({
+        'type': 'file_chunk',
+        'from': 'dev-1',
+        'transferId': 'tid-2',
+        'chunkIndex': 3,
+        'totalChunks': 10,
+        'data': 'base64data==',
+      });
+      final frame = decodeFrame(json)!;
+      expect(frame.type, 'file_chunk');
+      expect(frame.transferId, 'tid-2');
+      expect(frame.chunkIndex, 3);
+      expect(frame.totalChunks, 10);
+      expect(frame.data, 'base64data==');
+    });
+  });
 }
