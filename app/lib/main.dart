@@ -92,6 +92,7 @@ class _ClipFlowAppState extends State<ClipFlowApp> {
       httpClient: sharedHttpClient,
       identity: _identity!,
     );
+    pairingService.pairingState = pairingState;
 
     final registry = LanPeerRegistry();
     final clipboard = ClipboardService();

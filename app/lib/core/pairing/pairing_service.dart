@@ -6,6 +6,7 @@ import '../device/device_identity.dart';
 import '../lan/lan_peer.dart';
 import 'pairing_key_store.dart';
 import 'pairing_models.dart';
+import 'pairing_state.dart';
 
 class PairingService {
   final PairingKeyStore _keyStore;
@@ -27,6 +28,8 @@ class PairingService {
 
   /// 由 UI 层设置的回调，用于显示 emoji 确认界面。
   void Function(List<String> emoji)? onEmojiReady;
+
+  PairingState? pairingState;
 
   PairingKeyStore get keyStore => _keyStore;
 
@@ -131,6 +134,7 @@ class PairingService {
       pairedAt: DateTime.now(),
     );
     await _keyStore.savePairedDevice(device, secretBytes);
+    pairingState?.addPairedDevice(device);
     return secretBytes;
   }
 }

@@ -45,6 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<FileTransfer>? _transferSub;
   final _shownDialogIds = <String>{};
   PairingState? _watchedPairingState;
+  bool _pairingDialogShowing = false;
 
   @override
   void didChangeDependencies() {
@@ -168,6 +169,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final req = requests.first;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (_pairingDialogShowing) return; // guard against duplicate dialogs
+      _pairingDialogShowing = true;
       showDialog(
         context: context,
         barrierDismissible: false,
@@ -193,7 +196,9 @@ class _HomeScreenState extends State<HomeScreen> {
             context.lanState?.pairingService.rejectPairing(req);
           },
         ),
-      );
+      ).whenComplete(() {
+        if (mounted) setState(() => _pairingDialogShowing = false);
+      });
     });
   }
 
