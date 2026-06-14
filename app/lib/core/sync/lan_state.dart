@@ -4,6 +4,7 @@ import '../lan/lan_peer_registry.dart';
 import '../relay/relay_client.dart';
 import '../account/account_state.dart';
 import '../settings/settings_service.dart';
+import '../file/file_transfer_state.dart';
 import 'sync_orchestrator.dart';
 
 export '../relay/relay_client.dart' show RelayStatus;
@@ -44,6 +45,9 @@ class LanState extends ChangeNotifier {
     await orchestrator.swapRelay(newRelay);
     notifyListeners();
   }
+
+  FileTransferState get fileTransferState =>
+      FileTransferState(orchestrator.fileTransfer);
 
   @override
   void dispose() {

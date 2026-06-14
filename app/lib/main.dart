@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:local_notifier/local_notifier.dart';
 import 'core/theme/cf_theme.dart';
 import 'core/device/device_identity.dart';
 import 'core/lan/lan_peer_registry.dart';
@@ -18,6 +19,7 @@ import 'core/crypto/escrow_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await localNotifier.setup(appName: 'ClipFlow');
 
   if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
     await windowManager.ensureInitialized();

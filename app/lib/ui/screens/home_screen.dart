@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:local_notifier/local_notifier.dart';
 import '../../core/theme/cf_theme.dart';
 import '../../core/models/ui_models.dart';
 import '../../core/sync/lan_state.dart';
 import '../../core/relay/relay_client.dart';
 import '../../core/lan/lan_peer.dart';
+import '../../core/file/file_transfer_service.dart';
 import '../widgets/cf_widgets.dart';
 import 'login_screen.dart';
 import 'settings_screen.dart';
@@ -33,11 +37,13 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<String>? _noticeSub;
+  StreamSubscription<FileTransfer>? _transferSub;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _noticeSub?.cancel();
+    _transferSub?.cancel();
     final lan = context.lanState;
     if (lan != null) {
       _noticeSub = lan.notices.listen((msg) {
@@ -46,19 +52,104 @@ class _HomeScreenState extends State<HomeScreen> {
               .showSnackBar(SnackBar(content: Text(msg)));
         }
       });
+      _transferSub = lan.orchestrator.fileTransfer.transfers.listen(_onTransfer);
     }
   }
 
   @override
   void dispose() {
     _noticeSub?.cancel();
+    _transferSub?.cancel();
     super.dispose();
+  }
+
+  void _onTransfer(FileTransfer t) {
+    if (!t.isOutgoing && t.status == TransferStatus.pending) {
+      if (mounted) {
+        _showIncomingDialog(t);
+      } else {
+        _sendBackgroundNotification(t);
+      }
+    }
+  }
+
+  void _showIncomingDialog(FileTransfer t) {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text('${t.peerName} 想发送文件'),
+        content: Text('${t.fileName}（${_formatSize(t.fileSize)}）'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              context.lanState?.orchestrator.fileTransfer.reject(t.transferId);
+            },
+            child: const Text('拒绝'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              context.lanState?.orchestrator.fileTransfer.accept(t.transferId);
+            },
+            child: const Text('接受'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _sendBackgroundNotification(FileTransfer t) {
+    final notification = LocalNotification(
+      title: 'ClipFlow：收到文件传输请求',
+      body: '${t.peerName} 想发送 ${t.fileName}，打开 App 确认',
+    );
+    notification.show();
+  }
+
+  Future<void> _pickAndSend() async {
+    final lan = context.lanState;
+    if (lan == null) return;
+    final online = lan.peers.where((p) => p.isOnline).toList();
+    if (online.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('没有在线设备')),
+      );
+      return;
+    }
+
+    final result = await FilePicker.platform.pickFiles();
+    if (result == null || result.files.single.path == null) return;
+    final file = File(result.files.single.path!);
+
+    if (!mounted) return;
+
+    final target = await showDialog<LanPeer>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('选择目标设备'),
+        children: online.map((p) => SimpleDialogOption(
+          onPressed: () => Navigator.pop(ctx, p),
+          child: Text('${p.name} (${p.platform})'),
+        )).toList(),
+      ),
+    );
+    if (target == null) return;
+
+    await lan.orchestrator.fileTransfer.sendFile(file, target);
+  }
+
+  String _formatSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
   }
 
   @override
   Widget build(BuildContext context) {
     return MediaQuery.of(context).size.width >= 900
-        ? const _DesktopHome()
+        ? _DesktopHome(onSendFile: _pickAndSend)
         : const _PhoneHome();
   }
 }
@@ -66,7 +157,8 @@ class _HomeScreenState extends State<HomeScreen> {
 // ─── Desktop ──────────────────────────────────────────────────
 
 class _DesktopHome extends StatefulWidget {
-  const _DesktopHome();
+  final VoidCallback? onSendFile;
+  const _DesktopHome({this.onSendFile});
 
   @override
   State<_DesktopHome> createState() => _DesktopHomeState();
@@ -188,7 +280,7 @@ class _DesktopHomeState extends State<_DesktopHome> {
         ]),
       ),
       Container(width: 1, color: t.border),
-      Expanded(child: Container(color: t.bg, child: const _DesktopContent())),
+      Expanded(child: Container(color: t.bg, child: _DesktopContent(onSendFile: widget.onSendFile))),
     ]);
   }
 }
@@ -229,7 +321,8 @@ class _RailButton extends StatelessWidget {
 }
 
 class _DesktopContent extends StatelessWidget {
-  const _DesktopContent();
+  final VoidCallback? onSendFile;
+  const _DesktopContent({this.onSendFile});
 
   @override
   Widget build(BuildContext context) {
@@ -239,7 +332,7 @@ class _DesktopContent extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1000),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _DesktopHero(),
+            _DesktopHero(onSendFile: onSendFile),
             const SizedBox(height: 22),
             const FlowRailCard(),
             const SizedBox(height: 22),
@@ -254,6 +347,9 @@ class _DesktopContent extends StatelessWidget {
 }
 
 class _DesktopHero extends StatelessWidget {
+  final VoidCallback? onSendFile;
+  const _DesktopHero({this.onSendFile});
+
   @override
   Widget build(BuildContext context) {
     final t = context.cfTheme;
@@ -286,7 +382,7 @@ class _DesktopHero extends StatelessWidget {
       const SizedBox(width: 24),
       Wrap(spacing: 9, children: [
         AccentButton(icon: Icons.add_rounded, label: '捕获剪贴板', onTap: () {}),
-        GhostButton(icon: Icons.swap_vert_rounded, label: '发送文件', onTap: () {}),
+        GhostButton(icon: Icons.swap_vert_rounded, label: '发送文件', onTap: onSendFile ?? () {}),
         GhostButton(icon: Icons.devices_rounded, label: '配对设备', onTap: () {}),
       ]),
     ]);
