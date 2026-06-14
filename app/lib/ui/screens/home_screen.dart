@@ -14,6 +14,9 @@ import 'devices_screen.dart';
 import 'feed_screen.dart';
 import 'transfers_screen.dart';
 import '../../core/account/account_service.dart' show AccountService;
+import '../../core/pairing/pairing_models.dart';
+import '../../core/pairing/pairing_state.dart';
+import '../../core/pairing/pairing_service.dart';
 
 DeviceType _platformToDeviceType(String platform) => switch (platform) {
   'macos' => DeviceType.laptop,
@@ -41,6 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<String>? _noticeSub;
   StreamSubscription<FileTransfer>? _transferSub;
   final _shownDialogIds = <String>{};
+  PairingState? _watchedPairingState;
 
   @override
   void didChangeDependencies() {
@@ -56,6 +60,18 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       });
       _transferSub = lan.orchestrator.fileTransfer.transfers.listen(_onTransfer);
+      _watchedPairingState?.removeListener(_onPairingStateChanged);
+      _watchedPairingState = lan.pairingState;
+      _watchedPairingState!.addListener(_onPairingStateChanged);
+      lan.pairingService.onEmojiReady ??= (emoji) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          showDialog(
+            context: context,
+            builder: (_) => _EmojiConfirmDialog(emoji: emoji),
+          );
+        });
+      };
     }
   }
 
@@ -63,6 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _noticeSub?.cancel();
     _transferSub?.cancel();
+    _watchedPairingState?.removeListener(_onPairingStateChanged);
     super.dispose();
   }
 
@@ -143,6 +160,41 @@ class _HomeScreenState extends State<HomeScreen> {
     if (target == null) return;
 
     await lan.orchestrator.fileTransfer.sendFile(file, target);
+  }
+
+  void _onPairingStateChanged() {
+    final requests = _watchedPairingState?.pendingRequests ?? [];
+    if (requests.isEmpty) return;
+    final req = requests.first;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _IncomingPairDialog(
+          request: req,
+          onAccept: () async {
+            final lan = context.lanState;
+            if (lan == null) return;
+            try {
+              final emoji = await lan.pairingService.acceptPairing(req);
+              if (!mounted) return;
+              showDialog(
+                context: context,
+                builder: (_) => _EmojiConfirmDialog(emoji: emoji),
+              );
+            } catch (_) {
+              if (!mounted) return;
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(const SnackBar(content: Text('配对失败，请重试')));
+            }
+          },
+          onReject: () {
+            context.lanState?.pairingService.rejectPairing(req);
+          },
+        ),
+      );
+    });
   }
 
   String _formatSize(int bytes) {
@@ -283,7 +335,12 @@ class _DesktopHomeState extends State<_DesktopHome> {
           child: IndexedStack(
             index: _navIndex,
             children: [
-              _DesktopContent(onSendFile: widget.onSendFile),
+              _DesktopContent(
+                onSendFile: widget.onSendFile,
+                onNavToFeed: () => setState(() => _navIndex = 1),
+                onNavToDevices: () => setState(() => _navIndex = 2),
+                onNavToTransfers: () => setState(() => _navIndex = 3),
+              ),
               const FeedPage(),
               const _DevicesTabContent(),
               const TransfersPage(),
@@ -333,7 +390,10 @@ class _RailButton extends StatelessWidget {
 
 class _DesktopContent extends StatelessWidget {
   final VoidCallback? onSendFile;
-  const _DesktopContent({this.onSendFile});
+  final VoidCallback? onNavToFeed;
+  final VoidCallback? onNavToDevices;
+  final VoidCallback? onNavToTransfers;
+  const _DesktopContent({this.onSendFile, this.onNavToFeed, this.onNavToDevices, this.onNavToTransfers});
 
   @override
   Widget build(BuildContext context) {
@@ -343,13 +403,13 @@ class _DesktopContent extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1000),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _DesktopHero(onSendFile: onSendFile),
+            _DesktopHero(onSendFile: onSendFile, onNavToDevices: onNavToDevices),
             const SizedBox(height: 22),
             const FlowRailCard(),
             const SizedBox(height: 22),
             const StatsGrid(),
             const SizedBox(height: 13),
-            _BentoGrid(),
+            _BentoGrid(onNavToFeed: onNavToFeed, onNavToDevices: onNavToDevices, onNavToTransfers: onNavToTransfers),
           ]),
         ),
       ),
@@ -359,14 +419,18 @@ class _DesktopContent extends StatelessWidget {
 
 class _DesktopHero extends StatelessWidget {
   final VoidCallback? onSendFile;
-  const _DesktopHero({this.onSendFile});
+  final VoidCallback? onNavToDevices;
+  const _DesktopHero({this.onSendFile, this.onNavToDevices});
 
   @override
   Widget build(BuildContext context) {
     final t = context.cfTheme;
+    final lan = context.lanState;
     final now = DateTime.now();
     final days = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
     final timeStr = '${days[now.weekday % 7]} · ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final peerCount = lan?.peers.length ?? 0;
+    final onlineCount = lan?.peers.where((p) => p.isOnline).length ?? 0;
     return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -386,33 +450,38 @@ class _DesktopHero extends StatelessWidget {
         ]),
         const SizedBox(height: 13),
         RichText(text: TextSpan(style: cfUI(size: 15.5, height: 1.55, color: t.text2), children: [
-          TextSpan(text: '4 台设备已配对，3 台在线。', style: cfUI(size: 15.5, weight: FontWeight.w600, color: t.text, height: 1.55)),
+          TextSpan(text: '$peerCount 台设备已配对，$onlineCount 台在线。', style: cfUI(size: 15.5, weight: FontWeight.w600, color: t.text, height: 1.55)),
           const TextSpan(text: '剪贴板正在跨设备实时流动，全程端到端加密。'),
         ])),
       ])),
       const SizedBox(width: 24),
       Wrap(spacing: 9, children: [
-        AccentButton(icon: Icons.add_rounded, label: '捕获剪贴板', onTap: () {}),
+        AccentButton(icon: Icons.add_rounded, label: '捕获剪贴板', onTap: () => lan?.orchestrator.clipboard.poll()),
         GhostButton(icon: Icons.swap_vert_rounded, label: '发送文件', onTap: onSendFile ?? () {}),
-        GhostButton(icon: Icons.devices_rounded, label: '配对设备', onTap: () {}),
+        GhostButton(icon: Icons.devices_rounded, label: '配对设备', onTap: onNavToDevices ?? () {}),
       ]),
     ]);
   }
 }
 
 class _BentoGrid extends StatelessWidget {
+  final VoidCallback? onNavToFeed;
+  final VoidCallback? onNavToDevices;
+  final VoidCallback? onNavToTransfers;
+  const _BentoGrid({this.onNavToFeed, this.onNavToDevices, this.onNavToTransfers});
+
   @override
   Widget build(BuildContext context) {
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Expanded(flex: 142, child: RecentPanel()),
+      Expanded(flex: 142, child: RecentPanel(onFeed: onNavToFeed)),
       const SizedBox(width: 13),
       Expanded(flex: 100, child: Column(children: [
         Builder(builder: (context) {
           final liveDevices = context.lanState?.peers.map(_peerToDeviceInfo).toList();
-          return DevicesPanel(liveDevices: liveDevices);
+          return DevicesPanel(liveDevices: liveDevices, onManage: onNavToDevices);
         }),
         const SizedBox(height: 13),
-        const TransferPanel(),
+        TransferPanel(onAll: onNavToTransfers),
       ])),
     ]);
   }
@@ -448,7 +517,7 @@ class _PhoneHomeState extends State<_PhoneHome> {
             padding: const EdgeInsets.fromLTRB(18, 6, 18, 100),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _PhoneHero(), const SizedBox(height: 18),
-              _PhoneActions(onSendFile: widget.onSendFile), const SizedBox(height: 18),
+              _PhoneActions(onSendFile: widget.onSendFile, onNavToDevices: () => setState(() => _tabIndex = 2)), const SizedBox(height: 18),
               const FlowRailCard(compact: true), const SizedBox(height: 14),
               const StatsGrid(compact: true), const SizedBox(height: 22),
               _PhoneSection(
@@ -487,11 +556,17 @@ class _PhoneHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.cfTheme;
+    final lan = context.lanState;
+    final now = DateTime.now();
+    final days = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    final timeStr = '${days[now.weekday % 7]} · ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final peerCount = lan?.peers.length ?? 0;
+    final onlineCount = lan?.peers.where((p) => p.isOnline).length ?? 0;
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Text('周四 · 9:41', style: cfMono(size: 12, weight: FontWeight.w500, color: t.text3, letterSpacing: 0.04)),
+          Text(timeStr, style: cfMono(size: 12, weight: FontWeight.w500, color: t.text3, letterSpacing: 0.04)),
           const SizedBox(width: 9),
           Container(width: 3, height: 3, decoration: BoxDecoration(color: t.border2, shape: BoxShape.circle)),
           const SizedBox(width: 9),
@@ -507,7 +582,7 @@ class _PhoneHero extends StatelessWidget {
         ]),
         const SizedBox(height: 11),
         RichText(text: TextSpan(style: cfUI(size: 14, height: 1.55, color: t.text2), children: [
-          TextSpan(text: '4 台设备已配对，3 台在线。', style: cfUI(size: 14, weight: FontWeight.w600, color: t.text, height: 1.55)),
+          TextSpan(text: '$peerCount 台设备已配对，$onlineCount 台在线。', style: cfUI(size: 14, weight: FontWeight.w600, color: t.text, height: 1.55)),
           const TextSpan(text: '内容跨设备实时流动。'),
         ])),
       ]),
@@ -517,16 +592,18 @@ class _PhoneHero extends StatelessWidget {
 
 class _PhoneActions extends StatelessWidget {
   final VoidCallback? onSendFile;
-  const _PhoneActions({this.onSendFile});
+  final VoidCallback? onNavToDevices;
+  const _PhoneActions({this.onSendFile, this.onNavToDevices});
 
   @override
   Widget build(BuildContext context) {
+    final lan = context.lanState;
     return Row(children: [
-      Expanded(child: SizedBox(height: 44, child: _AccentFull(icon: Icons.add_rounded, label: '捕获'))),
+      Expanded(child: SizedBox(height: 44, child: _AccentFull(icon: Icons.add_rounded, label: '捕获', onTap: () => lan?.orchestrator.clipboard.poll()))),
       const SizedBox(width: 9),
       Expanded(child: SizedBox(height: 44, child: _GhostFull(icon: Icons.swap_vert_rounded, label: '发送文件', onTap: onSendFile))),
       const SizedBox(width: 9),
-      SquareIconButton(icon: Icons.devices_rounded, onTap: () {}),
+      SquareIconButton(icon: Icons.devices_rounded, onTap: onNavToDevices ?? () {}),
     ]);
   }
 }
@@ -534,12 +611,14 @@ class _PhoneActions extends StatelessWidget {
 class _AccentFull extends StatelessWidget {
   final IconData icon;
   final String label;
-  const _AccentFull({required this.icon, required this.label});
+  final VoidCallback? onTap;
+  const _AccentFull({required this.icon, required this.label, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final t = context.cfTheme;
     return GestureDetector(
+      onTap: onTap,
       child: Container(
         decoration: BoxDecoration(color: t.accent, borderRadius: BorderRadius.circular(rBtn),
             boxShadow: [BoxShadow(color: t.accentPress.withValues(alpha: 0.3), blurRadius: 2, offset: const Offset(0, 1))]),
@@ -615,28 +694,35 @@ class _DevicesTabContent extends StatelessWidget {
     final t = context.cfTheme;
     final lan = context.lanState;
     if (lan == null) return const SizedBox.shrink();
+    final pairedIds = lan.pairingState.pairedDevices.map((d) => d.deviceId).toSet();
     final peers = lan.peers;
+    final pairedPeers = peers.where((p) => pairedIds.contains(p.deviceId)).toList();
+    final unpairedPeers = peers.where((p) => !pairedIds.contains(p.deviceId)).toList();
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 80),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('局域网设备',
-            style: cfUI(size: 13, weight: FontWeight.w600, color: t.text2)),
+        Text('已配对设备', style: cfUI(size: 13, weight: FontWeight.w600, color: t.text2)),
         const SizedBox(height: 12),
-        if (peers.isEmpty)
+        if (pairedPeers.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Center(
-                child: Text('暂未发现局域网设备',
-                    style: cfUI(size: 13, color: t.text3))),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Center(child: Text('暂无已配对的在线设备', style: cfUI(size: 13, color: t.text3))),
           )
         else
-          for (final peer in peers) _PeerRow(peer: peer),
+          for (final peer in pairedPeers) _PeerRow(peer: peer, isPaired: true),
+        if (unpairedPeers.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Text('附近设备', style: cfUI(size: 13, weight: FontWeight.w600, color: t.text2)),
+          const SizedBox(height: 12),
+          for (final peer in unpairedPeers)
+            _UnpairedPeerRow(peer: peer, pairingService: lan.pairingService),
+        ],
         if (lan.isLoggedIn) ...[
           const SizedBox(height: 24),
           Container(
             decoration: BoxDecoration(
-              color: t.surface,
-              border: Border.all(color: t.border),
+              color: t.surface, border: Border.all(color: t.border),
               borderRadius: BorderRadius.circular(10),
             ),
             child: ListTile(
@@ -659,7 +745,8 @@ class _DevicesTabContent extends StatelessWidget {
 
 class _PeerRow extends StatelessWidget {
   final LanPeer peer;
-  const _PeerRow({required this.peer});
+  final bool isPaired;
+  const _PeerRow({required this.peer, this.isPaired = false});
 
   @override
   Widget build(BuildContext context) {
@@ -668,8 +755,7 @@ class _PeerRow extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: t.surface,
-        border: Border.all(color: t.border),
+        color: t.surface, border: Border.all(color: t.border),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(children: [
@@ -677,14 +763,83 @@ class _PeerRow extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(peer.name,
-                style: cfUI(size: 13, weight: FontWeight.w600, color: t.text)),
-            Text('${peer.platform} · ${peer.ip}',
-                style: cfUI(size: 11, color: t.text3)),
+            Text(peer.name, style: cfUI(size: 13, weight: FontWeight.w600, color: t.text)),
+            Text('${peer.platform} · ${peer.ip}', style: cfUI(size: 11, color: t.text3)),
           ]),
         ),
+        if (isPaired)
+          Icon(Icons.link_rounded, size: 16, color: t.green),
       ]),
     );
+  }
+}
+
+class _UnpairedPeerRow extends StatefulWidget {
+  final LanPeer peer;
+  final PairingService pairingService;
+  const _UnpairedPeerRow({required this.peer, required this.pairingService});
+
+  @override
+  State<_UnpairedPeerRow> createState() => _UnpairedPeerRowState();
+}
+
+class _UnpairedPeerRowState extends State<_UnpairedPeerRow> {
+  bool _loading = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: t.surface, border: Border.all(color: t.border),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(children: [
+        OnlineDot(online: widget.peer.isOnline, size: 7),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(widget.peer.name, style: cfUI(size: 13, weight: FontWeight.w600, color: t.text2)),
+            Text('${widget.peer.platform} · ${widget.peer.ip}', style: cfUI(size: 11, color: t.text3)),
+          ]),
+        ),
+        if (_loading)
+          SizedBox(
+            width: 18, height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2, color: t.accent),
+          )
+        else
+          GhostButton(
+            icon: Icons.link_rounded,
+            label: '配对',
+            onTap: _requestPairing,
+          ),
+      ]),
+    );
+  }
+
+  Future<void> _requestPairing() async {
+    setState(() => _loading = true);
+    try {
+      await widget.pairingService.requestPairing(widget.peer).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          if (mounted) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(const SnackBar(content: Text('对方未响应，请重试')));
+          }
+        },
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('无法连接到对方')));
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 }
 
@@ -832,6 +987,90 @@ class _PhoneTabBar extends StatelessWidget {
             ),
           )),
       ]),
+    );
+  }
+}
+
+// ─── Pairing Dialogs ──────────────────────────────────────────
+
+IconData _iconForPlatformLocal(String platform) {
+  switch (platform) {
+    case 'ios': return Icons.phone_iphone_rounded;
+    case 'android': return Icons.phone_android_rounded;
+    case 'macos': return Icons.laptop_mac_rounded;
+    case 'windows': return Icons.desktop_windows_rounded;
+    default: return Icons.devices_rounded;
+  }
+}
+
+class _IncomingPairDialog extends StatelessWidget {
+  final PairRequest request;
+  final VoidCallback onAccept;
+  final VoidCallback onReject;
+  const _IncomingPairDialog({required this.request, required this.onAccept, required this.onReject});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return AlertDialog(
+      backgroundColor: t.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Row(children: [
+        Icon(_iconForPlatformLocal(request.platform), size: 22, color: t.text2),
+        const SizedBox(width: 10),
+        Expanded(child: Text('${request.name} 想要连接',
+            style: cfUI(size: 15, weight: FontWeight.w600, color: t.text))),
+      ]),
+      content: Text('${request.ip} · ClipFlow',
+          style: cfUI(size: 13, color: t.text3)),
+      actions: [
+        TextButton(
+          onPressed: () {
+            Navigator.of(context).pop();
+            onReject();
+          },
+          child: Text('拒绝', style: cfUI(color: const Color(0xFFE11D48))),
+        ),
+        TextButton(
+          onPressed: () {
+            Navigator.of(context).pop();
+            onAccept();
+          },
+          child: Text('接受', style: cfUI(color: t.accentText, weight: FontWeight.w600)),
+        ),
+      ],
+    );
+  }
+}
+
+class _EmojiConfirmDialog extends StatelessWidget {
+  final List<String> emoji;
+  const _EmojiConfirmDialog({required this.emoji});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.cfTheme;
+    return AlertDialog(
+      backgroundColor: t.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Text('确认配对', style: cfUI(size: 15, weight: FontWeight.w600, color: t.text)),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('请与对方核对以下 emoji 是否一致',
+            style: cfUI(size: 13, color: t.text2)),
+        const SizedBox(height: 20),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: emoji.map((e) => Text(e, style: const TextStyle(fontSize: 32))).toList()),
+      ]),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('跳过，直接完成', style: cfUI(color: t.text3)),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('确认一致', style: cfUI(color: t.accentText, weight: FontWeight.w600)),
+        ),
+      ],
     );
   }
 }
