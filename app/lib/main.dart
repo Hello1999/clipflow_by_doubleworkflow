@@ -16,6 +16,10 @@ import 'core/sync/lan_state.dart';
 import 'ui/screens/home_screen.dart';
 import 'package:http/http.dart' as http;
 import 'core/crypto/escrow_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'core/pairing/pairing_key_store.dart';
+import 'core/pairing/pairing_service.dart';
+import 'core/pairing/pairing_state.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -75,6 +79,20 @@ class _ClipFlowAppState extends State<ClipFlowApp> {
       platform: _identity!.platform,
     );
 
+    final prefs = await SharedPreferences.getInstance();
+    final pairingKeyStore = PairingKeyStore(
+      secureStorage: FlutterSecureStorageAdapter(),
+      prefs: prefs,
+    );
+    await pairingKeyStore.init();
+    final pairingState = PairingState(pairedDevices: pairingKeyStore.pairedDevices);
+    final sharedHttpClient = http.Client();
+    final pairingService = PairingService(
+      keyStore: pairingKeyStore,
+      httpClient: sharedHttpClient,
+      identity: _identity!,
+    );
+
     final registry = LanPeerRegistry();
     final clipboard = ClipboardService();
     final relay = _buildRelay(await _settingsService!.getServerUrl());
@@ -85,12 +103,18 @@ class _ClipFlowAppState extends State<ClipFlowApp> {
       clipboard: clipboard,
       accountState: _accountState!,
       relay: relay,
+      pairingKeyStore: pairingKeyStore,
+      pairingService: pairingService,
+      pairingState: pairingState,
+      httpClient: sharedHttpClient,
     );
     final lan = LanState(
       orchestrator: orchestrator,
       registry: registry,
       accountState: _accountState!,
       settingsService: _settingsService!,
+      pairingState: pairingState,
+      pairingService: pairingService,
       relay: relay,
     );
 
