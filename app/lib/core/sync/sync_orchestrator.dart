@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../device/device_identity.dart';
@@ -13,6 +12,9 @@ import '../relay/relay_frame.dart';
 import '../account/account_state.dart';
 import '../crypto/crypto_service.dart';
 import '../file/file_transfer_service.dart';
+import '../pairing/pairing_key_store.dart';
+import '../pairing/pairing_service.dart';
+import '../pairing/pairing_state.dart';
 
 class SyncOrchestrator {
   final DeviceIdentity identity;
@@ -21,6 +23,10 @@ class SyncOrchestrator {
   final AccountState accountState;
   RelayClient? relay;
   final http.Client _http;
+
+  final PairingKeyStore? pairingKeyStore;
+  final PairingService? pairingService;
+  final PairingState? pairingState;
 
   late final FileTransferService fileTransfer;
 
@@ -39,6 +45,9 @@ class SyncOrchestrator {
     required this.clipboard,
     required this.accountState,
     this.relay,
+    this.pairingKeyStore,
+    this.pairingService,
+    this.pairingState,
     http.Client? httpClient,
   }) : _http = httpClient ?? http.Client() {
     fileTransfer = FileTransferService(
@@ -56,21 +65,60 @@ class SyncOrchestrator {
       onFileAccept: (id) => fileTransfer.onLanAccepted(id),
       onFileReject: (id) => fileTransfer.onRelayRejected(id),
       onFileData: (id, bytes) => fileTransfer.onLanFileData(id, bytes),
+      onPairRequest: (req) => pairingState?.addPendingRequest(req),
+      onPairAccepted: (deviceId, pubkey, name, platform) {
+        pairingService?.onPairAccepted(deviceId, pubkey, name, platform);
+      },
+      onPairRejected: (deviceId) {
+        pairingState?.removePendingRequest(deviceId);
+        _notices.add('配对被拒绝');
+      },
     );
   }
 
   void _onLanClipReceived(ClipPayload payload) {
+    if (!payload.encrypted) return; // drop unencrypted
+    if (payload.fromDeviceId == null) return;
     if (payload.type == 'image') {
       _handleImageLanPayload(payload);
       return;
     }
-    clipboard.setFromPeer(payload.content, payload.clipId);
+    _handleTextLanPayload(payload);
+  }
+
+  Future<void> _handleTextLanPayload(ClipPayload payload) async {
+    final ks = pairingKeyStore;
+    if (ks == null) {
+      // No pairing store (test mode): treat as unencrypted
+      clipboard.setFromPeer(payload.content, payload.clipId);
+      return;
+    }
+    final secret = await ks.getSharedSecret(payload.fromDeviceId!);
+    if (secret == null) return;
+    try {
+      final plainBytes = await CryptoService.decrypt(
+          base64.decode(payload.content), secret);
+      clipboard.setFromPeer(utf8.decode(plainBytes), payload.clipId);
+    } catch (_) {}
   }
 
   Future<void> _handleImageLanPayload(ClipPayload payload) async {
+    final ks = pairingKeyStore;
+    if (ks == null) {
+      // No pairing store (test mode): treat as unencrypted
+      try {
+        final bytes = base64.decode(payload.content);
+        await clipboard.setImageFromPeer(bytes, payload.clipId);
+      } catch (_) {}
+      return;
+    }
+    final secret = await ks.getSharedSecret(payload.fromDeviceId!);
+    if (secret == null) return;
     try {
-      final bytes = base64.decode(payload.content);
-      await clipboard.setImageFromPeer(bytes, payload.clipId);
+      final imageBytes = await CryptoService.decrypt(
+          base64.decode(payload.content), secret);
+      await clipboard.setImageFromPeer(
+          Uint8List.fromList(imageBytes), payload.clipId);
     } catch (_) {}
   }
 
@@ -172,28 +220,30 @@ class SyncOrchestrator {
       await _sendImageToAll(event);
       return;
     }
-    // text path
-    final body = jsonEncode({
-      'clipId': event.clipId,
-      'type': 'text',
-      'content': event.content,
-    });
+    final plain = Uint8List.fromList(utf8.encode(event.content));
     for (final peer in registry.onlinePeers) {
+      final secret = await pairingKeyStore?.getSharedSecret(peer.deviceId);
+      if (secret == null) continue; // not paired, skip
+      final ciphertext = await CryptoService.encrypt(plain, secret);
+      final body = jsonEncode({
+        'clipId': event.clipId,
+        'type': 'text',
+        'fromDeviceId': identity.id,
+        'encrypted': true,
+        'content': base64.encode(ciphertext),
+      });
       try {
         await _http
-            .post(
-              peer.clipUri,
-              headers: {'Content-Type': 'application/json'},
-              body: body,
-            )
+            .post(peer.clipUri,
+                headers: {'Content-Type': 'application/json'}, body: body)
             .timeout(const Duration(seconds: 3));
       } catch (_) {}
     }
+    // relay path unchanged
     final key = accountState.groupKey;
     final String payload;
     if (key != null) {
-      final ciphertext = await CryptoService.encrypt(
-          Uint8List.fromList(utf8.encode(event.content)), key);
+      final ciphertext = await CryptoService.encrypt(plain, key);
       payload = base64.encode(ciphertext);
     } else {
       payload = event.content;
@@ -203,24 +253,24 @@ class SyncOrchestrator {
 
   Future<void> _sendImageToAll(ClipEvent event) async {
     final raw = event.imageBytes!;
-    // LAN：明文 base64，无大小限制
-    final lanBody = jsonEncode({
-      'clipId': event.clipId,
-      'type': 'image',
-      'content': base64.encode(raw),
-    });
     for (final peer in registry.onlinePeers) {
+      final secret = await pairingKeyStore?.getSharedSecret(peer.deviceId);
+      if (secret == null) continue;
+      final ciphertext = await CryptoService.encrypt(raw, secret);
+      final lanBody = jsonEncode({
+        'clipId': event.clipId,
+        'type': 'image',
+        'fromDeviceId': identity.id,
+        'encrypted': true,
+        'content': base64.encode(ciphertext),
+      });
       try {
         await _http
-            .post(
-              peer.clipUri,
-              headers: {'Content-Type': 'application/json'},
-              body: lanBody,
-            )
+            .post(peer.clipUri,
+                headers: {'Content-Type': 'application/json'}, body: lanBody)
             .timeout(const Duration(seconds: 3));
       } catch (_) {}
     }
-    // Relay：超 5 MB 发 notice 并跳过
     if (raw.length > 5 * 1024 * 1024) {
       _notices.add('图片过大（>5 MB），已通过局域网同步，relay 已跳过');
       return;
@@ -258,10 +308,11 @@ class SyncOrchestrator {
 
   @visibleForTesting
   Future<void> handleLanClip(ClipPayload payload) async {
+    // Bypass encryption guard for testing — call handlers directly.
     if (payload.type == 'image') {
       await _handleImageLanPayload(payload);
-      return;
+    } else {
+      await _handleTextLanPayload(payload);
     }
-    await clipboard.setFromPeer(payload.content, payload.clipId);
   }
 }
