@@ -393,6 +393,7 @@ class FileTransferService {
       _pendingBytes.remove(transferId);
       _pendingLanTarget.remove(transferId);
       _pendingLanSenderIp.remove(transferId);
+      _chunks.remove(transferId);
     }
   }
 
