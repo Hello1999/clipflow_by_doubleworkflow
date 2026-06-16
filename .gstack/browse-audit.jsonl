@@ -1,0 +1,9 @@
+{"ts":"2026-06-16T08:56:22.246Z","cmd":"goto","args":"https://localsend.org","origin":"https://localsend.org/","durationMs":1760,"status":"ok","hasCookies":false,"mode":"launched"}
+{"ts":"2026-06-16T08:56:24.513Z","cmd":"screenshot","args":"/tmp/research-localsend.png","origin":"https://localsend.org/","durationMs":2149,"status":"ok","hasCookies":false,"mode":"launched"}
+{"ts":"2026-06-16T08:56:24.642Z","cmd":"snapshot","args":"","origin":"https://localsend.org/","durationMs":31,"status":"ok","hasCookies":false,"mode":"launched"}
+{"ts":"2026-06-16T08:56:32.524Z","cmd":"goto","args":"https://linear.app","origin":"https://linear.app/","durationMs":2379,"status":"ok","hasCookies":false,"mode":"launched"}
+{"ts":"2026-06-16T08:56:34.372Z","cmd":"screenshot","args":"/tmp/research-linear.png","origin":"https://linear.app/","durationMs":1748,"status":"ok","hasCookies":false,"mode":"launched"}
+{"ts":"2026-06-16T08:56:34.846Z","cmd":"snapshot","args":"","origin":"https://linear.app/","durationMs":321,"status":"ok","hasCookies":false,"mode":"launched"}
+{"ts":"2026-06-16T08:56:40.478Z","cmd":"goto","args":"https://www.raycast.com","origin":"https://www.raycast.com/","durationMs":1266,"status":"ok","hasCookies":false,"mode":"launched"}
+{"ts":"2026-06-16T08:56:42.503Z","cmd":"screenshot","args":"/tmp/research-raycast.png","origin":"https://www.raycast.com/","durationMs":1958,"status":"ok","hasCookies":false,"mode":"launched"}
+{"ts":"2026-06-16T08:56:42.607Z","cmd":"snapshot","args":"","origin":"https://www.raycast.com/","durationMs":34,"status":"ok","hasCookies":false,"mode":"launched"}
